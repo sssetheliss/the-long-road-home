@@ -29,8 +29,10 @@ func _ready() -> void:
 			)
 
 	PbrMaterialLibrary.apply_wool_pbr_to_traveler(traveler)
-	if world_root != null and world_root.has_signal("ending_triggered"):
-		world_root.ending_triggered.connect(trigger_ending)
+	if world_root != null:
+		if world_root.has_signal("ending_triggered"):
+			world_root.ending_triggered.connect(trigger_ending)
+		world_root.warp_to_region(0, traveler)
 
 	_wire_ui()
 	_wire_audio()
@@ -100,6 +102,8 @@ func _enter_title_mode() -> void:
 	_in_gameplay = false
 	_is_paused = false
 	get_tree().paused = false
+	if traveler != null:
+		traveler.set_gameplay_active(false)
 	if pause_menu != null:
 		pause_menu.close_menu()
 	if credits_screen != null:
@@ -138,6 +142,8 @@ func _begin_gameplay() -> void:
 	_in_gameplay = true
 	_is_paused = false
 	get_tree().paused = false
+	if traveler != null:
+		traveler.set_gameplay_active(true)
 	if title_screen != null:
 		title_screen.visible = false
 	if pause_menu != null:
@@ -168,6 +174,8 @@ func _resume_gameplay() -> void:
 
 func trigger_ending() -> void:
 	_in_gameplay = false
+	if traveler != null:
+		traveler.set_gameplay_active(false)
 	if hud_overlay != null:
 		hud_overlay.set_interact_prompt("")
 		hud_overlay.fade_to(Color(1.0, 0.88, 0.72, 1.0), 1.6)

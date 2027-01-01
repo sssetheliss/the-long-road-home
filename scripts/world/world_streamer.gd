@@ -122,11 +122,17 @@ func stream_around(index: int) -> RegionRoot:
 
 func warp_to_region(index: int, traveler: Node3D = null) -> Vector3:
 	var node: RegionRoot = stream_around(index)
-	var spawn_pos: Vector3 = Vector3(0.0, 1.0, 0.0)
+	var spawn_pos: Vector3 = Vector3(0.0, 1.05, 0.0)
 	if node != null:
-		var entry: Marker3D = node.get_entry_seam()
-		var local_entry: Vector3 = entry.position if entry != null else Vector3.ZERO
-		spawn_pos = node.transform.origin + local_entry + Vector3(0.0, 1.0, 0.0)
+		node.ensure_geometry_built()
+		var road_path: Path3D = node.get_road_path()
+		if road_path != null and road_path.curve != null and road_path.curve.get_baked_length() > 8.0:
+			var inset_pt: Vector3 = road_path.curve.sample_baked(4.0, true)
+			spawn_pos = node.transform.origin + inset_pt + Vector3(0.0, 1.05, 0.0)
+		else:
+			var entry: Marker3D = node.get_entry_seam()
+			var local_entry: Vector3 = entry.position if entry != null else Vector3.ZERO
+			spawn_pos = node.transform.origin + local_entry + Vector3(0.0, 1.05, 0.0)
 	if traveler != null:
 		if traveler.is_inside_tree():
 			traveler.global_position = spawn_pos
@@ -134,6 +140,9 @@ func warp_to_region(index: int, traveler: Node3D = null) -> Vector3:
 			traveler.position = spawn_pos
 		if "velocity" in traveler:
 			traveler.velocity = Vector3.ZERO
+		var cam_pivot: CameraRig = traveler.get_node_or_null("CameraPivot") as CameraRig
+		if cam_pivot != null:
+			cam_pivot.yaw_rad = 0.0
 	return spawn_pos
 
 

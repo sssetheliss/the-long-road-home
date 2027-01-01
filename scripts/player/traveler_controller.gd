@@ -16,6 +16,7 @@ signal rest_state_changed(is_resting: bool)
 @export var rest_time_scale: float = 6.0
 
 var is_resting: bool = false
+var gameplay_active: bool = false
 var current_wind_strength: float = 0.40
 
 var _step_accum: float = 0.0
@@ -66,8 +67,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_interact()
 
 
+func set_gameplay_active(active: bool) -> void:
+	gameplay_active = active
+	if not gameplay_active:
+		velocity = Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
 	_ensure_nodes()
+	if not gameplay_active:
+		velocity = Vector3.ZERO
+		return
 	var dt: float = clampf(delta, 0.0, 0.1)
 
 	if not is_on_floor():

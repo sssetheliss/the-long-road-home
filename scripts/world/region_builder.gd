@@ -65,7 +65,12 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 		var d: float = total_len * (float(i) / float(sample_count))
 		var fr: Dictionary = _sample_frame(curve, d, total_len)
 		var pos: Vector3 = fr["pos"]
+		var fwd: Vector3 = fr["fwd"]
 		var right: Vector3 = fr["right"]
+		if i == 0:
+			pos -= fwd * 2.0
+		elif i == sample_count:
+			pos += fwd * 2.0
 		var v_coord: float = d * 0.25
 
 		var road_l: Vector3 = pos - right * ROAD_HALF_WIDTH
@@ -105,7 +110,10 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 	road_body.collision_layer = 1
 	road_body.set_meta("surface_type", region.road_surface_type)
 	var road_shape: CollisionShape3D = CollisionShape3D.new()
-	road_shape.shape = road_mesh.create_trimesh_shape()
+	road_shape.name = "CollisionShape3D"
+	var road_trimesh: ConcavePolygonShape3D = road_mesh.create_trimesh_shape()
+	road_trimesh.backface_collision = true
+	road_shape.shape = road_trimesh
 	road_body.add_child(road_shape)
 	root.add_child(road_body)
 
@@ -123,7 +131,10 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 		bank_body.collision_layer = 1
 		bank_body.set_meta("surface_type", "stone" if is_ridge else "earth")
 		var bank_shape: CollisionShape3D = CollisionShape3D.new()
-		bank_shape.shape = bank_mesh.create_trimesh_shape()
+		bank_shape.name = "CollisionShape3D"
+		var bank_trimesh: ConcavePolygonShape3D = bank_mesh.create_trimesh_shape()
+		bank_trimesh.backface_collision = true
+		bank_shape.shape = bank_trimesh
 		bank_body.add_child(bank_shape)
 		root.add_child(bank_body)
 
@@ -139,10 +150,11 @@ static func _add_quad(
 	uc: Vector2,
 	ud: Vector2
 ) -> void:
+	# Godot 4 uses CW front-face winding: (a, d, c) and (a, c, b) face +Y (upward)
 	st.set_uv(ua)
 	st.add_vertex(a)
-	st.set_uv(ub)
-	st.add_vertex(b)
+	st.set_uv(ud)
+	st.add_vertex(d)
 	st.set_uv(uc)
 	st.add_vertex(c)
 
@@ -150,8 +162,8 @@ static func _add_quad(
 	st.add_vertex(a)
 	st.set_uv(uc)
 	st.add_vertex(c)
-	st.set_uv(ud)
-	st.add_vertex(d)
+	st.set_uv(ub)
+	st.add_vertex(b)
 
 
 static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node3D, rng: RandomNumberGenerator) -> void:
