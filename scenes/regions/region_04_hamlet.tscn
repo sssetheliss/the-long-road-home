@@ -1,0 +1,64 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/hearthstone.tscn" id="3_hearth"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/hamlet_bell.tscn" id="4_bell"]
+
+[sub_resource type="Curve3D" id="Curve3D_road"]
+bake_interval = 2.0
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0.000, 0.000, -0.000, 0, 0, 0, 0, 0, 0, 0.887, -0.086, -56.407, 0, 0, 0, 0, 0, 0, 3.356, -0.011, -112.813, 0, 0, 0, 0, 0, 0, 6.874, 0.177, -169.220, 0, 0, 0, 0, 0, 0, 10.662, 0.412, -225.627, 0, 0, 0, 0, 0, 0, 13.852, 0.613, -282.034, 0, 0, 0, 0, 0, 0, 15.647, 0.706, -338.440, 0, 0, 0, 0, 0, 0, 15.483, 0.630, -394.847, 0, 0, 0, 0, 0, 0, 13.136, 0.350, -451.254, 0, 0, 0, 0, 0, 0, 8.775, -0.138, -507.661, 0, 0, 0, 0, 0, 0, 2.933, -0.803, -564.067, 0, 0, 0, 0, 0, 0, -3.582, -1.587, -620.474, 0, 0, 0, 0, 0, 0, -9.831, -2.413, -676.881, 0, 0, 0, 0, 0, 0, -14.916, -3.197, -733.288, 0, 0, 0, 0, 0, 0, -18.138, -3.862, -789.694, 0, 0, 0, 0, 0, 0, -19.125, -4.350, -846.101, 0, 0, 0, 0, 0, 0, -17.891, -4.630, -902.508, 0, 0, 0, 0, 0, 0, -14.833, -4.706, -958.915, 0, 0, 0, 0, 0, 0, -10.649, -4.613, -1015.321, 0, 0, 0, 0, 0, 0, -6.204, -4.412, -1071.728, 0, 0, 0, 0, 0, 0, -2.365, -4.177, -1128.135, 0, 0, 0, 0, 0, 0, 0.162, -3.989, -1184.541, 0, 0, 0, 0, 0, 0, 0.965, -3.914, -1240.948, 0, 0, 0, 0, 0, 0, 0.000, -4.000, -1297.355),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 24
+
+[node name="Region04Hamlet" type="Node3D"]
+script = ExtResource("1_root")
+region_index = 3
+region_id = "region_04_hamlet"
+biome_type = "hamlet"
+expected_length_m = 1300.0
+road_surface_type = "stone"
+road_material_kind = "cobble_road"
+enable_circling_raven = false
+
+[node name="RoadPath" type="Path3D" parent="."]
+curve = SubResource("Curve3D_road")
+
+[node name="EntrySeam" type="Marker3D" parent="."]
+position = Vector3(0.000, 0.000, -0.000)
+
+[node name="ExitSeam" type="Marker3D" parent="."]
+position = Vector3(0.000, -4.000, -1297.355)
+
+[node name="WaystoneCairn" parent="." instance=ExtResource("2_cairn")]
+position = Vector3(-15.976, -4.325, -843.281)
+cairn_id = "cairn_04"
+constellation_id = 4
+
+[node name="Perches" type="Node3D" parent="."]
+
+[node name="Perch_0" type="Marker3D" parent="Perches"]
+position = Vector3(5.761, 2.477, -103.788)
+
+[node name="Perch_1" type="Marker3D" parent="Perches"]
+position = Vector3(12.192, 3.172, -317.852)
+
+[node name="Perch_2" type="Marker3D" parent="Perches"]
+position = Vector3(9.063, 2.076, -531.916)
+
+[node name="Perch_3" type="Marker3D" parent="Perches"]
+position = Vector3(-18.441, -0.847, -745.979)
+
+[node name="Perch_4" type="Marker3D" parent="Perches"]
+position = Vector3(-11.950, -2.205, -960.043)
+
+[node name="Perch_5" type="Marker3D" parent="Perches"]
+position = Vector3(-3.105, -1.523, -1174.106)
+
+[node name="Hearthstone" parent="." instance=ExtResource("3_hearth")]
+position = Vector3(9.318, 0.325, -454.074)
+
+[node name="HamletBell" parent="." instance=ExtResource("4_bell")]
+position = Vector3(-5.581, -2.380, -674.625)

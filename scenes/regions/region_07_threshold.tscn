@@ -1,0 +1,69 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/vista_zone.tscn" id="3_vista"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/ending_threshold.tscn" id="4_end"]
+
+[sub_resource type="Curve3D" id="Curve3D_road"]
+bake_interval = 2.0
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0.000, 0.000, -0.000, 0, 0, 0, 0, 0, 0, 0.337, 0.603, -37.355, 0, 0, 0, 0, 0, 0, 1.313, 1.352, -74.710, 0, 0, 0, 0, 0, 0, 2.833, 2.206, -112.065, 0, 0, 0, 0, 0, 0, 4.743, 3.102, -149.420, 0, 0, 0, 0, 0, 0, 6.854, 3.968, -186.775, 0, 0, 0, 0, 0, 0, 8.953, 4.735, -224.130, 0, 0, 0, 0, 0, 0, 10.828, 5.346, -261.485, 0, 0, 0, 0, 0, 0, 12.290, 5.770, -298.840, 0, 0, 0, 0, 0, 0, 13.187, 6.004, -336.195, 0, 0, 0, 0, 0, 0, 13.420, 6.076, -373.550, 0, 0, 0, 0, 0, 0, 12.958, 6.038, -410.905, 0, 0, 0, 0, 0, 0, 11.834, 5.962, -448.260, 0, 0, 0, 0, 0, 0, 10.145, 5.924, -485.615, 0, 0, 0, 0, 0, 0, 8.042, 5.996, -522.970, 0, 0, 0, 0, 0, 0, 5.719, 6.230, -560.325, 0, 0, 0, 0, 0, 0, 3.386, 6.654, -597.680, 0, 0, 0, 0, 0, 0, 1.255, 7.265, -635.035, 0, 0, 0, 0, 0, 0, -0.482, 8.032, -672.390, 0, 0, 0, 0, 0, 0, -1.674, 8.898, -709.745, 0, 0, 0, 0, 0, 0, -2.222, 9.794, -747.100, 0, 0, 0, 0, 0, 0, -2.093, 10.648, -784.455, 0, 0, 0, 0, 0, 0, -1.320, 11.397, -821.810, 0, 0, 0, 0, 0, 0, -0.000, 12.000, -859.165),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 24
+
+[node name="Region07Threshold" type="Node3D"]
+script = ExtResource("1_root")
+region_index = 6
+region_id = "region_07_threshold"
+biome_type = "threshold"
+expected_length_m = 860.0
+road_surface_type = "earth"
+road_material_kind = "mud_road"
+enable_circling_raven = false
+
+[node name="RoadPath" type="Path3D" parent="."]
+curve = SubResource("Curve3D_road")
+
+[node name="EntrySeam" type="Marker3D" parent="."]
+position = Vector3(0.000, 0.000, -0.000)
+
+[node name="ExitSeam" type="Marker3D" parent="."]
+position = Vector3(-0.000, 12.000, -859.165)
+
+[node name="WaystoneCairn" parent="." instance=ExtResource("2_cairn")]
+position = Vector3(8.935, 6.219, -558.457)
+cairn_id = "cairn_07"
+constellation_id = 7
+
+[node name="Perches" type="Node3D" parent="."]
+
+[node name="Perch_0" type="Marker3D" parent="Perches"]
+position = Vector3(3.957, 3.732, -68.733)
+
+[node name="Perch_1" type="Marker3D" parent="Perches"]
+position = Vector3(5.386, 6.955, -210.495)
+
+[node name="Perch_2" type="Marker3D" parent="Perches"]
+position = Vector3(16.087, 8.535, -352.258)
+
+[node name="Perch_3" type="Marker3D" parent="Perches"]
+position = Vector3(6.872, 8.441, -494.020)
+
+[node name="Perch_4" type="Marker3D" parent="Perches"]
+position = Vector3(4.020, 9.781, -635.782)
+
+[node name="Perch_5" type="Marker3D" parent="Perches"]
+position = Vector3(-4.917, 12.990, -777.544)
+
+[node name="VistaZone" parent="." instance=ExtResource("3_vista")]
+position = Vector3(11.879, 7.965, -446.766)
+zone_id = "region_07_threshold_vista"
+target_distance = 7.8
+target_height = 2.4
+target_fov = 68.0
+pitch_bias_deg = 2.0
+
+[node name="EndingThreshold" parent="." instance=ExtResource("4_end")]
+position = Vector3(-0.000, 12.000, -860.665)

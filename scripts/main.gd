@@ -3,7 +3,7 @@ extends Node3D
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun_light: DirectionalLight3D = $SunLight
 @onready var star_light: DirectionalLight3D = $StarLight
-@onready var world_root: Node3D = $WorldRoot
+@onready var world_root: WorldStreamer = $WorldRoot
 @onready var traveler: TravelerController = $Traveler
 @onready var raven_guide: RavenGuide = $RavenGuide
 @onready var hud_overlay: HudOverlay = $HudOverlay
@@ -23,6 +23,14 @@ func _ready() -> void:
 	var tod: Node = get_node_or_null("/root/TimeOfDayManager")
 	if tod != null and tod.has_method("bind_environment"):
 		tod.bind_environment(world_env, sun_light, star_light)
+		if tod.has_signal("time_updated"):
+			tod.time_updated.connect(func(_t: float, night: float) -> void:
+				PbrMaterialLibrary.update_night_factor(night)
+			)
+
+	PbrMaterialLibrary.apply_wool_pbr_to_traveler(traveler)
+	if world_root != null and world_root.has_signal("ending_triggered"):
+		world_root.ending_triggered.connect(trigger_ending)
 
 	_wire_ui()
 	_wire_audio()
@@ -78,6 +86,9 @@ func _process(_delta: float) -> void:
 		raven_guide.check_traveler_proximity(traveler.global_position)
 
 	var nearest: Node = traveler.get_nearest_interactable()
+	if nearest is WaystoneCairn and traveler.get_node_or_null("CameraPivot") != null:
+		var rig: CameraRig = traveler.get_node("CameraPivot") as CameraRig
+		(nearest as WaystoneCairn).tick_stargaze_proximity(rig.stargaze_focus, _delta, traveler)
 	if nearest != null and nearest.has_method("get_prompt_text"):
 		var label: String = nearest.get_prompt_text()
 		hud_overlay.set_interact_prompt("[E] %s" % label if not label.is_empty() else "")
@@ -110,10 +121,16 @@ func _on_start_new_journey() -> void:
 	if gs != null:
 		gs.reset_journey(true)
 		gs.save_to_path()
+	if world_root != null:
+		world_root.warp_to_region(0, traveler)
 	_begin_gameplay()
 
 
 func _on_continue_journey() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	var target_idx: int = int(gs.current_region_index) if gs != null else 0
+	if world_root != null:
+		world_root.warp_to_region(target_idx, traveler)
 	_begin_gameplay()
 
 
@@ -167,9 +184,12 @@ func trigger_ending() -> void:
 
 
 func _on_dev_region_warp(region_index: int) -> void:
-	var gs: Node = get_node_or_null("/root/GameState")
-	if gs != null:
-		gs.set_current_region(region_index, false)
+	if world_root != null:
+		world_root.warp_to_region(region_index, traveler)
+	else:
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null:
+			gs.set_current_region(region_index, false)
 	var tod: Node = get_node_or_null("/root/TimeOfDayManager")
 	if tod != null and tod.has_method("set_region_anchor"):
 		tod.anchor_enabled = true

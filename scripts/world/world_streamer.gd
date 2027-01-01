@@ -1,0 +1,243 @@
+class_name WorldStreamer
+extends Node3D
+
+signal active_region_changed(region_index: int, region_node: RegionRoot)
+signal ending_triggered()
+
+var active_region_index: int = 0
+var _region_paths: Array[String] = []
+var _region_transforms: Array[Transform3D] = []
+var _loaded_regions: Dictionary = {}
+var _pending_loads: Dictionary = {}
+var _stitched: bool = false
+
+
+func _ready() -> void:
+	_load_region_paths()
+	compute_stitch_transforms()
+
+
+func _process(_delta: float) -> void:
+	_poll_threaded_loads()
+	var traveler: Node3D = get_parent().get_node_or_null("Traveler") as Node3D if get_parent() != null else null
+	if traveler != null and _loaded_regions.has(active_region_index):
+		_check_region_transition(traveler.global_position)
+
+
+func _load_region_paths() -> void:
+	_region_paths.clear()
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and gs.regions_data is Array and not gs.regions_data.is_empty():
+		for item in gs.regions_data:
+			if item is Dictionary:
+				_region_paths.append(String(item.get("scene_path", "")))
+	if _region_paths.is_empty():
+		_region_paths = [
+			"res://scenes/regions/region_01_barrow.tscn",
+			"res://scenes/regions/region_02_pines.tscn",
+			"res://scenes/regions/region_03_stones.tscn",
+			"res://scenes/regions/region_04_hamlet.tscn",
+			"res://scenes/regions/region_05_causeway.tscn",
+			"res://scenes/regions/region_06_ridge.tscn",
+			"res://scenes/regions/region_07_threshold.tscn",
+		]
+
+
+func compute_stitch_transforms() -> Array[Transform3D]:
+	if _region_paths.is_empty():
+		_load_region_paths()
+	_region_transforms.clear()
+	var cursor: Vector3 = Vector3.ZERO
+	for path in _region_paths:
+		var packed: PackedScene = load(path) as PackedScene
+		var entry_local: Vector3 = Vector3.ZERO
+		var exit_local: Vector3 = Vector3.ZERO
+		if packed != null:
+			var temp: RegionRoot = packed.instantiate() as RegionRoot
+			if temp != null:
+				var e_in: Marker3D = temp.get_entry_seam()
+				var e_out: Marker3D = temp.get_exit_seam()
+				if e_in != null:
+					entry_local = e_in.position
+				if e_out != null:
+					exit_local = e_out.position
+				temp.free()
+		var origin: Vector3 = cursor - entry_local
+		_region_transforms.append(Transform3D(Basis.IDENTITY, origin))
+		cursor = origin + exit_local
+	_stitched = true
+	return _region_transforms
+
+
+func get_region_transform(index: int) -> Transform3D:
+	if not _stitched:
+		compute_stitch_transforms()
+	if index < 0 or index >= _region_transforms.size():
+		return Transform3D.IDENTITY
+	return _region_transforms[index]
+
+
+func get_loaded_region_indices() -> Array[int]:
+	var keys: Array[int] = []
+	for k in _loaded_regions.keys():
+		keys.append(int(k))
+	keys.sort()
+	return keys
+
+
+func stream_around(index: int) -> RegionRoot:
+	if not _stitched:
+		compute_stitch_transforms()
+	var clamped: int = clampi(index, 0, _region_paths.size() - 1)
+	active_region_index = clamped
+
+	# Ensure active region is loaded synchronously if needed (zero void gap guarantee)
+	var active_node: RegionRoot = _ensure_region_loaded(clamped, true)
+
+	# Request neighbors asynchronously when inside tree
+	for neighbor in [clamped - 1, clamped + 1]:
+		if neighbor >= 0 and neighbor < _region_paths.size():
+			if not _loaded_regions.has(neighbor):
+				_request_region_threaded(neighbor)
+
+	# Unload distant regions
+	var to_unload: Array[int] = []
+	for k in _loaded_regions.keys():
+		var idx: int = int(k)
+		if absi(idx - clamped) > 1:
+			to_unload.append(idx)
+	for idx in to_unload:
+		var node: RegionRoot = _loaded_regions[idx] as RegionRoot
+		_loaded_regions.erase(idx)
+		if node != null:
+			if node.get_parent() == self:
+				remove_child(node)
+			node.free()
+
+	if active_node != null:
+		active_region_changed.emit(clamped, active_node)
+		_sync_subsystems_for_region(clamped, active_node)
+	return active_node
+
+
+func warp_to_region(index: int, traveler: Node3D = null) -> Vector3:
+	var node: RegionRoot = stream_around(index)
+	var spawn_pos: Vector3 = Vector3(0.0, 1.0, 0.0)
+	if node != null:
+		var entry: Marker3D = node.get_entry_seam()
+		var local_entry: Vector3 = entry.position if entry != null else Vector3.ZERO
+		spawn_pos = node.transform.origin + local_entry + Vector3(0.0, 1.0, 0.0)
+	if traveler != null:
+		if traveler.is_inside_tree():
+			traveler.global_position = spawn_pos
+		else:
+			traveler.position = spawn_pos
+		if "velocity" in traveler:
+			traveler.velocity = Vector3.ZERO
+	return spawn_pos
+
+
+func _request_region_threaded(index: int) -> void:
+	if _pending_loads.has(index) or index < 0 or index >= _region_paths.size():
+		return
+	var path: String = _region_paths[index]
+	var err: Error = ResourceLoader.load_threaded_request(path)
+	if err == OK:
+		_pending_loads[index] = path
+	else:
+		_ensure_region_loaded(index, true)
+
+
+func _poll_threaded_loads() -> void:
+	if _pending_loads.is_empty():
+		return
+	var done: Array[int] = []
+	for k in _pending_loads.keys():
+		var idx: int = int(k)
+		var path: String = String(_pending_loads[idx])
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var packed: PackedScene = ResourceLoader.load_threaded_get(path) as PackedScene
+			done.append(idx)
+			if packed != null and absi(idx - active_region_index) <= 1 and not _loaded_regions.has(idx):
+				_instantiate_region(idx, packed)
+		elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			done.append(idx)
+	for idx in done:
+		_pending_loads.erase(idx)
+
+
+func _ensure_region_loaded(index: int, allow_sync_fallback: bool) -> RegionRoot:
+	if _loaded_regions.has(index):
+		return _loaded_regions[index] as RegionRoot
+	var path: String = _region_paths[index]
+	var packed: PackedScene = null
+	if _pending_loads.has(index):
+		var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			packed = ResourceLoader.load_threaded_get(path) as PackedScene
+			_pending_loads.erase(index)
+	if packed == null and allow_sync_fallback:
+		packed = ResourceLoader.load(path) as PackedScene
+		_pending_loads.erase(index)
+	if packed == null:
+		return null
+	return _instantiate_region(index, packed)
+
+
+func _instantiate_region(index: int, packed: PackedScene) -> RegionRoot:
+	var inst: RegionRoot = packed.instantiate() as RegionRoot
+	if inst == null:
+		return null
+	inst.transform = get_region_transform(index)
+	_loaded_regions[index] = inst
+	add_child(inst)
+	var end_door: EndingThreshold = inst.get_ending_threshold()
+	if end_door != null:
+		end_door.journey_ended.connect(func() -> void: ending_triggered.emit())
+	return inst
+
+
+func _check_region_transition(traveler_pos: Vector3) -> void:
+	var cur: RegionRoot = _loaded_regions.get(active_region_index, null) as RegionRoot
+	if cur == null:
+		return
+	var exit_m: Marker3D = cur.get_exit_seam()
+	if exit_m != null and active_region_index + 1 < _region_paths.size():
+		var exit_world: Vector3 = cur.transform.origin + exit_m.position
+		if traveler_pos.distance_to(exit_world) < 12.0 or traveler_pos.z < exit_world.z - 2.0:
+			stream_around(active_region_index + 1)
+			return
+	var entry_m: Marker3D = cur.get_entry_seam()
+	if entry_m != null and active_region_index - 1 >= 0:
+		var entry_world: Vector3 = cur.transform.origin + entry_m.position
+		if traveler_pos.z > entry_world.z + 18.0:
+			stream_around(active_region_index - 1)
+
+
+func _sync_subsystems_for_region(index: int, node: RegionRoot) -> void:
+	if not is_inside_tree():
+		return
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null and gs.has_method("set_current_region"):
+		gs.set_current_region(index, true)
+		var rdata: Dictionary = gs.get_region_data(index)
+		var wind: float = float(rdata.get("wind_strength", 0.4))
+		var traveler: Node = get_parent().get_node_or_null("Traveler") if get_parent() != null else null
+		if traveler != null and "current_wind_strength" in traveler:
+			traveler.current_wind_strength = wind
+	var tod: Node = get_node_or_null("/root/TimeOfDayManager")
+	if tod != null and tod.has_method("set_region_anchor"):
+		tod.set_region_anchor(index)
+	var parent: Node = get_parent()
+	if parent != null:
+		var raven: RavenGuide = parent.get_node_or_null("RavenGuide") as RavenGuide
+		if raven != null:
+			if node.enable_circling_raven:
+				var exit_m: Marker3D = node.get_exit_seam()
+				var c: Vector3 = node.transform.origin + (exit_m.position * 0.5 if exit_m != null else Vector3(0, 0, -200))
+				raven.start_circling(c, 22.0, 14.0)
+			else:
+				var perches: Array[Vector3] = node.get_perch_world_positions()
+				if not perches.is_empty():
+					raven.set_perch_points(perches)

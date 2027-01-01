@@ -6,11 +6,16 @@ All code in this repository is original and licensed under the [MIT License](LIC
 - ***"The Road"* by Oliver Satyr & Kati Rán** and traditional Nordic dark-folk music served purely as *creative and atmospheric inspiration*. **Zero copyrighted music or recordings are used in this game.**
 
 ## CC0 PBR Textures & 3D Models
-*To be populated as verified CC0 assets from Poly Haven / AmbientCG are added in Phase 6.*
+All PBR textures are **1K CC0 / Public Domain** scanned sets from [Poly Haven](https://polyhaven.com/) downloaded reproducibly via [`tools/fetch_cc0_pbr.py`](tools/fetch_cc0_pbr.py) (albedo, normal GL, roughness, and ambient occlusion maps).
 
-| Asset | Source | Author | License | Usage |
-|-------|--------|--------|---------|-------|
-| *(pending Phase 6)* | Poly Haven / AmbientCG | — | CC0 | — |
+| Asset ID | Source | Author | License | Usage |
+|----------|--------|--------|---------|-------|
+| `brown_mud_rocks_01` | [Poly Haven](https://polyhaven.com/a/brown_mud_rocks_01) | Poly Haven Contributors | CC0 | Muddy rocky northern road & earth embankments |
+| `aerial_rocks_04` | [Poly Haven](https://polyhaven.com/a/aerial_rocks_04) | Poly Haven Contributors | CC0 | Granite boulders, monoliths, barrow lintel, High Ridge cliffs, slate roofs |
+| `bark_brown_02` | [Poly Haven](https://polyhaven.com/a/bark_brown_02) | Poly Haven Contributors | CC0 | Dead pine trunks & weathered timber bark |
+| `dark_wooden_planks` | [Poly Haven](https://polyhaven.com/a/dark_wooden_planks) | Poly Haven Contributors | CC0 | Silent Hamlet cottages, causeway planks & waymarkers |
+| `mossy_cobblestone` | [Poly Haven](https://polyhaven.com/a/mossy_cobblestone) | Poly Haven Contributors | CC0 | Frosted ancient cobblestone road (Regions 3 & 4) |
+| `wool_boucle` | [Poly Haven](https://polyhaven.com/a/wool_boucle) | Poly Haven Contributors | CC0 | Traveler hooded dark-wool cloak PBR |
 
 ## Audio Stems & Foley
 All audio in `audio/` is **100% original procedural DSP synthesis** generated reproducibly by [`tools/generate_audio.py`](tools/generate_audio.py) (zero copyrighted samples or melodies).

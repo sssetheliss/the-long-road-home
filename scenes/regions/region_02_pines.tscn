@@ -1,0 +1,60 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/hearthstone.tscn" id="3_hearth"]
+
+[sub_resource type="Curve3D" id="Curve3D_road"]
+bake_interval = 2.0
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0.000, 0.000, -0.000, 0, 0, 0, 0, 0, 0, 1.431, -0.251, -49.662, 0, 0, 0, 0, 0, 0, 5.392, -0.169, -99.324, 0, 0, 0, 0, 0, 0, 10.959, 0.151, -148.986, 0, 0, 0, 0, 0, 0, 16.801, 0.568, -198.647, 0, 0, 0, 0, 0, 0, 21.457, 0.916, -248.309, 0, 0, 0, 0, 0, 0, 23.632, 1.037, -297.971, 0, 0, 0, 0, 0, 0, 22.472, 0.806, -347.633, 0, 0, 0, 0, 0, 0, 17.744, 0.149, -397.295, 0, 0, 0, 0, 0, 0, 9.900, -0.940, -446.957, 0, 0, 0, 0, 0, 0, 0.000, -2.397, -496.618, 0, 0, 0, 0, 0, 0, -10.482, -4.103, -546.280, 0, 0, 0, 0, 0, 0, -19.938, -5.897, -595.942, 0, 0, 0, 0, 0, 0, -26.931, -7.603, -645.604, 0, 0, 0, 0, 0, 0, -30.469, -9.060, -695.266, 0, 0, 0, 0, 0, 0, -30.188, -10.149, -744.928, 0, 0, 0, 0, 0, 0, -26.417, -10.806, -794.589, 0, 0, 0, 0, 0, 0, -20.103, -11.037, -844.251, 0, 0, 0, 0, 0, 0, -12.612, -10.916, -893.913, 0, 0, 0, 0, 0, 0, -5.459, -10.568, -943.575, 0, 0, 0, 0, 0, 0, -0.000, -10.151, -993.237, 0, 0, 0, 0, 0, 0, 2.835, -9.831, -1042.899, 0, 0, 0, 0, 0, 0, 2.721, -9.749, -1092.561, 0, 0, 0, 0, 0, 0, 0.000, -10.000, -1142.222),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 24
+
+[node name="Region02Pines" type="Node3D"]
+script = ExtResource("1_root")
+region_index = 1
+region_id = "region_02_pines"
+biome_type = "pines"
+expected_length_m = 1150.0
+road_surface_type = "earth"
+road_material_kind = "mud_road"
+enable_circling_raven = false
+
+[node name="RoadPath" type="Path3D" parent="."]
+curve = SubResource("Curve3D_road")
+
+[node name="EntrySeam" type="Marker3D" parent="."]
+position = Vector3(0.000, 0.000, -0.000)
+
+[node name="ExitSeam" type="Marker3D" parent="."]
+position = Vector3(0.000, -10.000, -1142.222)
+
+[node name="WaystoneCairn" parent="." instance=ExtResource("2_cairn")]
+position = Vector3(-27.102, -10.094, -742.445)
+cairn_id = "cairn_02"
+constellation_id = 2
+
+[node name="Perches" type="Node3D" parent="."]
+
+[node name="Perch_0" type="Marker3D" parent="Perches"]
+position = Vector3(7.558, 2.318, -91.378)
+
+[node name="Perch_1" type="Marker3D" parent="Perches"]
+position = Vector3(20.038, 3.493, -279.844)
+
+[node name="Perch_2" type="Marker3D" parent="Perches"]
+position = Vector3(8.443, 0.933, -468.311)
+
+[node name="Perch_3" type="Marker3D" parent="Perches"]
+position = Vector3(-30.527, -5.430, -656.778)
+
+[node name="Perch_4" type="Marker3D" parent="Perches"]
+position = Vector3(-17.153, -8.535, -845.245)
+
+[node name="Perch_5" type="Marker3D" parent="Perches"]
+position = Vector3(-0.490, -7.391, -1033.711)
+
+[node name="Hearthstone" parent="." instance=ExtResource("3_hearth")]
+position = Vector3(-0.234, -1.902, -479.733)

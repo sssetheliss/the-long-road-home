@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="7_pause"]
 [ext_resource type="PackedScene" path="res://scenes/ui/credits_screen.tscn" id="8_credits"]
 [ext_resource type="PackedScene" path="res://scenes/ui/dev_overlay.tscn" id="9_dev"]
+[ext_resource type="Script" path="res://scripts/world/world_streamer.gd" id="10_streamer"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky")
@@ -68,6 +69,7 @@ light_energy = 0.0
 shadow_enabled = true
 
 [node name="WorldRoot" type="Node3D" parent="."]
+script = ExtResource("10_streamer")
 
 [node name="Traveler" parent="." instance=ExtResource("3_traveler")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
