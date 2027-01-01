@@ -785,6 +785,106 @@ def build_ruined_cottage_burnt() -> None:
     ob.save(MESH_DIR / "ruined_cottage_burnt.obj")
 
 
+def build_awakening_barrow_mound() -> None:
+    """Ancient Nordic domed burial mound (~20m wide x 14m deep x 6.8m tall) with sunken megalithic doorway (-Z face)."""
+    ob = ObjBuilder()
+    # Sculpted irregular stone-and-earth tumulus dome sunk to y = -2.0m
+    rings = 9
+    segs = 26
+    grid = []
+    for ri in range(rings):
+        t = ri / (rings - 1)  # 0 (skirt) -> 1 (apex)
+        y = -2.0 + math.sin(t * math.pi * 0.5) * 8.6
+        r_scale = max(0.06, math.cos(t * math.pi * 0.5) ** 0.85)
+        row = []
+        for s in range(segs + 1):
+            a = (s / segs) * math.tau
+            bump = (
+                1.0
+                + 0.08 * math.sin(a * 5.0 + t * 2.4)
+                + 0.06 * math.cos(a * 8.0 - t * 3.1)
+                + 0.04 * math.sin(a * 11.0)
+            )
+            rx = 10.6 * r_scale * bump
+            rz = 7.4 * r_scale * bump
+            x = math.sin(a) * rx
+            z = math.cos(a) * rz
+            # Gently flatten front (-Z) doorway apron
+            if z < -3.0 and abs(x) < 2.8 and t < 0.45:
+                z = max(z, -6.2)
+            row.append(ob.add_v(x, y, z, s / segs, t))
+        grid.append(row)
+    for ri in range(rings - 1):
+        for s in range(segs):
+            ob.add_quad(grid[ri][s], grid[ri + 1][s], grid[ri + 1][s + 1], grid[ri][s + 1])
+
+    # Recessed megalithic barrow entrance facing -Z (toward spawn point)
+    add_displaced_block(ob, np.array([-1.65, 1.35, -6.2]), np.array([1.15, 4.10, 1.45]), tilt_z=0.05, chip_amp=0.08, seed=971, subdiv=3)
+    add_displaced_block(ob, np.array([1.65, 1.35, -6.2]), np.array([1.15, 4.10, 1.45]), tilt_z=-0.05, chip_amp=0.08, seed=972, subdiv=3)
+    # Heavy mossy capstone lintel
+    add_displaced_block(ob, np.array([0.0, 3.55, -6.1]), np.array([5.10, 1.05, 1.85]), tilt_x=0.03, tilt_z=-0.02, chip_amp=0.085, seed=973, subdiv=3)
+    # Dark recessed sealed stone threshold slab
+    add_displaced_block(ob, np.array([0.0, 1.25, -5.55]), np.array([2.45, 3.60, 0.55]), chip_amp=0.05, seed=974, subdiv=2)
+    # Flanking kerb stones hugging the base skirt
+    for ki, (kx, kz, krx, krz) in enumerate([
+        (-4.2, -5.8, 1.3, 1.0), (4.2, -5.8, 1.3, 1.0),
+        (-6.8, -4.1, 1.4, 1.1), (6.8, -4.1, 1.4, 1.1),
+        (-8.6, -1.0, 1.3, 1.2), (8.6, -1.0, 1.3, 1.2),
+    ]):
+        add_faceted_boulder(ob, np.array([kx, -0.35, kz]), np.array([krx, 0.85, krz]), yaw=ki * 0.7, seed=980 + ki, rings=6, segs=8)
+    ob.save(MESH_DIR / "awakening_barrow_mound.obj")
+
+
+def build_distant_mountains() -> None:
+    """Two concentric 360-degree Nordic alpine mountain rings with jagged crests & valley passes."""
+    ob = ObjBuilder()
+
+    def add_ring(base_r: float, r_var: float, base_y: float, min_h: float, max_h: float, segs: int, v_rings: int, seed_phase: float) -> None:
+        grid = []
+        for vi in range(v_rings):
+            vt = vi / (v_rings - 1)  # 0 (skirt) -> 1 (jagged peak crest)
+            row = []
+            for s in range(segs + 1):
+                a = (s / segs) * math.tau
+                # Organic multi-frequency Nordic peak ridgeline
+                ridgeline = (
+                    0.50 * (0.5 + 0.5 * math.sin(a * 5.0 + seed_phase))
+                    + 0.28 * (0.5 + 0.5 * math.cos(a * 11.0 - seed_phase * 1.4))
+                    + 0.14 * abs(math.sin(a * 19.0 + seed_phase * 0.7))
+                    + 0.08 * (0.5 + 0.5 * math.sin(a * 31.0 - seed_phase * 2.1))
+                )
+                # Slightly sharpen peaks
+                ridge_sharp = ridgeline ** 1.35
+                # Subtle valley dip along +/-Z road axis so horizon opens softly
+                axis_pass = 0.72 + 0.28 * (abs(math.sin(a)) ** 0.7)
+                peak_y = base_y + min_h + (max_h - min_h) * ridge_sharp * axis_pass
+
+                # Taper radius slightly inward toward base skirt for natural sloping mountainsides
+                r_crest = base_r + r_var * (0.5 + 0.5 * math.sin(a * 7.0 + seed_phase * 0.8))
+                r_cur = r_crest - (1.0 - vt) * (base_r * 0.20)
+                y_cur = base_y + (peak_y - base_y) * (vt ** 0.92)
+                # Faceted slope noise on mid-rings
+                if 0 < vi < v_rings - 1:
+                    slope_n = 1.0 + 0.045 * math.sin(a * 17.0 + vt * 5.0 + seed_phase)
+                    r_cur *= slope_n
+                x = math.cos(a) * r_cur
+                z = math.sin(a) * r_cur
+                row.append(ob.add_v(x, y_cur, z, (s / segs) * 8.0, vt))
+            grid.append(row)
+
+        for vi in range(v_rings - 1):
+            for s in range(segs):
+                # Inward-facing winding toward origin
+                ob.add_quad(grid[vi][s], grid[vi][s + 1], grid[vi + 1][s + 1], grid[vi + 1][s])
+
+    # Inner rugged foothill ridge (r=175..235m, crest rising 24..68m)
+    add_ring(base_r=205.0, r_var=30.0, base_y=-45.0, min_h=69.0, max_h=113.0, segs=112, v_rings=5, seed_phase=0.4)
+    # Outer towering Nordic alpine peaks (r=330..450m, crest rising 75..185m)
+    add_ring(base_r=390.0, r_var=60.0, base_y=-65.0, min_h=140.0, max_h=250.0, segs=128, v_rings=6, seed_phase=1.9)
+
+    ob.save(MESH_DIR / "distant_mountains.obj")
+
+
 def main() -> None:
     print("Generating sculpted dark-folk .obj meshes...")
     build_traveler_cloaked()
@@ -800,6 +900,8 @@ def main() -> None:
     build_hearthstone_ring()
     build_hearthstone_logs()
     build_ruined_cottage_burnt()
+    build_awakening_barrow_mound()
+    build_distant_mountains()
     print("Generating Lingsberg U 240 carved granite runestone textures...")
     generate_runestone_u240_textures()
     print("Done.")

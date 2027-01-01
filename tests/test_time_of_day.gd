@@ -171,10 +171,12 @@ func _test_main_scene_and_shaders() -> void:
 			var sun: DirectionalLight3D = main_inst.get_node_or_null("SunLight")
 			var star: DirectionalLight3D = main_inst.get_node_or_null("StarLight")
 			var wr: Node3D = main_inst.get_node_or_null("WorldRoot")
+			var mtns: MeshInstance3D = main_inst.get_node_or_null("DistantMountains") as MeshInstance3D
 			_assert_true(we != null and we.environment != null, "Main has WorldEnvironment with Environment")
 			_assert_true(sun != null, "Main has SunLight")
 			_assert_true(star != null, "Main has StarLight")
 			_assert_true(wr != null, "Main has WorldRoot")
+			_assert_true(mtns != null and mtns.mesh != null, "Main has DistantMountains mesh")
 
 			var gs: Node = GameStateScript.new()
 			gs.load_static_data()

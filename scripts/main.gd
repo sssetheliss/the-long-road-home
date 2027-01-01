@@ -4,6 +4,7 @@ extends Node3D
 @onready var sun_light: DirectionalLight3D = $SunLight
 @onready var star_light: DirectionalLight3D = $StarLight
 @onready var world_root: WorldStreamer = $WorldRoot
+@onready var distant_mountains: MeshInstance3D = $DistantMountains
 @onready var traveler: TravelerController = $Traveler
 @onready var raven_guide: RavenGuide = $RavenGuide
 @onready var hud_overlay: HudOverlay = $HudOverlay
@@ -34,6 +35,8 @@ func _ready() -> void:
 		if world_root.has_signal("ending_triggered"):
 			world_root.ending_triggered.connect(trigger_ending)
 		world_root.warp_to_region(0, traveler)
+	if distant_mountains != null and traveler != null:
+		distant_mountains.global_position = Vector3(traveler.global_position.x, traveler.global_position.y - 12.0, traveler.global_position.z)
 
 	_wire_ui()
 	_wire_audio()
@@ -86,12 +89,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if distant_mountains != null and traveler != null:
+		distant_mountains.global_position = Vector3(traveler.global_position.x, traveler.global_position.y - 12.0, traveler.global_position.z)
 	if not _in_gameplay or _is_paused or traveler == null or hud_overlay == null:
 		return
 	if _path_warn_cooldown > 0.0:
 		_path_warn_cooldown = maxf(0.0, _path_warn_cooldown - clampf(_delta, 0.0, 0.1))
 	if raven_guide != null:
 		raven_guide.check_traveler_proximity(traveler.global_position)
+
+	# Keep Traveler from wandering behind the Awakening Barrow start enclosure
+	if world_root != null and world_root.active_region_index == 0 and traveler.global_position.z > 3.5:
+		traveler.global_position.z = 3.5
+		if _path_warn_cooldown <= 0.0:
+			hud_overlay.show_poetic_line("Nothing waits behind the barrow. The road runs ahead.", 4.5)
+			_path_warn_cooldown = 10.0
 
 	# Soft lateral path boundary + poetic whisper (prevents falling off causeway or map edges)
 	if world_root != null and not traveler.is_resting:

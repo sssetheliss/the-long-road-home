@@ -13,6 +13,7 @@ const RUIN_PILLAR_PATH: String = "res://assets_cc0/meshes/ruin_pillar_broken.obj
 const RUIN_ARCH_PATH: String = "res://assets_cc0/meshes/ruin_arch_collapsed.obj"
 const ROCK_CLUSTER_PATH: String = "res://assets_cc0/meshes/rock_cluster.obj"
 const BURNT_COTTAGE_PATH: String = "res://assets_cc0/meshes/ruined_cottage_burnt.obj"
+const BARROW_MOUND_PATH: String = "res://assets_cc0/meshes/awakening_barrow_mound.obj"
 
 
 static func build_region_geometry(region: RegionRoot) -> Node3D:
@@ -313,6 +314,7 @@ static func _load_mesh_or_fallback(path: String, fallback: Mesh) -> Mesh:
 static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node3D, rng: RandomNumberGenerator) -> void:
 	var total_len: float = curve.get_baked_length()
 	var rock_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("granite")
+	var earth_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("earth_bank")
 	var bark_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("pine_bark")
 	var wood_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("timber_planks")
 	var charred_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("charred_wood")
@@ -374,6 +376,9 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 
 	match region.biome_type:
 		"barrow":
+			var entry_fr: Dictionary = _sample_frame(curve, 0.0, total_len)
+			_build_endcap_terrain(root, entry_fr["pos"], -(entry_fr["fwd"] as Vector3), entry_fr["right"], region.transform.origin, earth_mat, 155.0, "StartBackTerrain")
+			_build_awakening_barrow_site(root, entry_fr["pos"], entry_fr["fwd"], entry_fr["right"], rock_mat, bark_mat, ruin_pillar_mesh, rock_cluster_mesh, pine_mesh)
 			var start_fr: Dictionary = _sample_frame(curve, 14.0, total_len)
 			_add_stone_lintel(root, start_fr["pos"], start_fr["fwd"], rock_mat)
 			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
@@ -396,6 +401,8 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 		"threshold":
 			var end_fr: Dictionary = _sample_frame(curve, total_len - 2.0, total_len)
 			_build_threshold_cottage(root, end_fr["pos"], end_fr["fwd"], wood_mat, roof_mat, rock_mat)
+			_build_endcap_terrain(root, end_fr["pos"], end_fr["fwd"], end_fr["right"], region.transform.origin, earth_mat, 155.0, "EndBackTerrain")
+			_build_threshold_backdrop_forest(root, end_fr["pos"], end_fr["fwd"], end_fr["right"], rock_mat, bark_mat, rock_cluster_mesh, pine_mesh)
 			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
 
 
@@ -732,6 +739,194 @@ static func _build_threshold_cottage(root: Node3D, pos: Vector3, fwd: Vector3, w
 	col_body.add_child(cs)
 	cottage.add_child(col_body)
 	root.add_child(cottage)
+
+
+static func _build_endcap_terrain(
+	root: Node3D,
+	anchor_pos: Vector3,
+	back_dir: Vector3,
+	right_dir: Vector3,
+	world_origin: Vector3,
+	mat: Material,
+	length_m: float,
+	node_name: String
+) -> void:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lat_stops: Array[float] = [-62.0, -38.0, -22.0, -11.5, -5.2, -2.5, 0.0, 2.5, 5.2, 11.5, 22.0, 38.0, 62.0]
+	var rows: int = 10
+	var prev_ring: Array[Vector3] = []
+	var prev_v: float = 0.0
+	# Keep CW upward winding regardless of whether back_dir is +Z or -Z
+	var flip_winding: bool = right_dir.cross(back_dir).y < 0.0
+	for ri in range(rows + 1):
+		var rt: float = float(ri) / float(rows)
+		var d_back: float = rt * length_m
+		var v_coord: float = d_back * 0.25
+		# Gently raise far ridge up to +18m so zero horizon void shows behind start or ending cottage
+		var ridge_rise: float = smoothstep(0.08, 1.0, rt) * 18.0
+		var ring: Array[Vector3] = []
+		for lat in lat_stops:
+			var p: Vector3 = anchor_pos + back_dir * d_back + right_dir * lat
+			var abs_lat: float = absf(lat)
+			var side_f: float = -1.0 if lat < 0.0 else 1.0
+			var bank_h: float = 0.0
+			if abs_lat >= 2.5:
+				bank_h = _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, abs_lat, side_f, 0.0, 1.0)
+			var wave: float = (sin((world_origin.x + p.x) * 0.04) + cos((world_origin.z + p.z) * 0.032)) * 1.1 * smoothstep(0.0, 0.25, rt)
+			ring.append(Vector3(p.x, anchor_pos.y + bank_h + ridge_rise + wave - 0.04, p.z))
+		if ri > 0:
+			for k in range(lat_stops.size() - 1):
+				var u0: float = lat_stops[k] * 0.14
+				var u1: float = lat_stops[k + 1] * 0.14
+				if flip_winding:
+					_add_quad(st, prev_ring[k + 1], prev_ring[k], ring[k], ring[k + 1], Vector2(u1, prev_v), Vector2(u0, prev_v), Vector2(u0, v_coord), Vector2(u1, v_coord))
+				else:
+					_add_quad(st, prev_ring[k], prev_ring[k + 1], ring[k + 1], ring[k], Vector2(u0, prev_v), Vector2(u1, prev_v), Vector2(u1, v_coord), Vector2(u0, v_coord))
+		prev_ring = ring
+		prev_v = v_coord
+	st.generate_normals()
+	var mesh: ArrayMesh = st.commit()
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.material_override = mat
+	root.add_child(mi)
+
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "%s_Collider" % node_name
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs: CollisionShape3D = CollisionShape3D.new()
+	var trimesh: ConcavePolygonShape3D = mesh.create_trimesh_shape()
+	trimesh.backface_collision = true
+	cs.shape = trimesh
+	body.add_child(cs)
+	root.add_child(body)
+
+
+static func _build_awakening_barrow_site(
+	root: Node3D,
+	entry_pos: Vector3,
+	fwd: Vector3,
+	right: Vector3,
+	rock_mat: Material,
+	bark_mat: Material,
+	pillar_mesh: Mesh,
+	cluster_mesh: Mesh,
+	pine_mesh: Mesh
+) -> void:
+	# Ancient stone burial mound directly behind the spawn point
+	var barrow_mesh: Mesh = _load_mesh_or_fallback(BARROW_MOUND_PATH, _make_box_mesh(Vector3(18.0, 6.5, 12.0)))
+	var mound_pos: Vector3 = entry_pos - fwd * 14.5
+	var mound_mi: MeshInstance3D = MeshInstance3D.new()
+	mound_mi.name = "AwakeningBarrowMound"
+	mound_mi.mesh = barrow_mesh
+	mound_mi.material_override = rock_mat
+	mound_mi.position = mound_pos
+	# Local -Z doorway faces toward the road (fwd direction)
+	mound_mi.rotation.y = atan2(-fwd.x, -fwd.z)
+	root.add_child(mound_mi)
+
+	var mound_col: StaticBody3D = StaticBody3D.new()
+	mound_col.name = "AwakeningBarrowMound_Collider"
+	mound_col.collision_layer = 1
+	mound_col.collision_mask = 0
+	var m_cs: CollisionShape3D = CollisionShape3D.new()
+	var m_box: BoxShape3D = BoxShape3D.new()
+	m_box.size = Vector3(18.0, 6.5, 12.0)
+	m_cs.shape = m_box
+	m_cs.position = mound_pos + Vector3(0.0, 2.5, 0.0)
+	m_cs.rotation.y = atan2(-fwd.x, -fwd.z)
+	mound_col.add_child(m_cs)
+	root.add_child(mound_col)
+
+	# 4 standing stones framing the barrow forecourt
+	for idx_s in range(4):
+		var lat: float = [-6.5, 6.5, -10.5, 10.5][idx_s]
+		var back_d: float = [7.8, 7.8, 12.5, 12.5][idx_s]
+		var sp: Vector3 = entry_pos - fwd * back_d + right * lat
+		var s_mi: MeshInstance3D = MeshInstance3D.new()
+		s_mi.mesh = pillar_mesh
+		s_mi.material_override = rock_mat
+		s_mi.position = sp
+		s_mi.scale = Vector3(1.15, 1.35 + float(idx_s % 2) * 0.3, 1.15)
+		s_mi.rotation.y = float(idx_s) * 0.9
+		root.add_child(s_mi)
+
+	# 5 granite outcrops & 12 dead pines cresting the hillside behind the barrow
+	for ci in range(5):
+		var c_lat: float = [-22.0, -12.0, 0.0, 14.0, 24.0][ci]
+		var c_back: float = [26.0, 34.0, 42.0, 32.0, 28.0][ci]
+		var cp: Vector3 = entry_pos - fwd * c_back + right * c_lat + Vector3(0.0, 3.2, 0.0)
+		var c_mi: MeshInstance3D = MeshInstance3D.new()
+		c_mi.mesh = cluster_mesh
+		c_mi.material_override = rock_mat
+		c_mi.position = cp
+		c_mi.scale = Vector3(1.8, 1.6, 1.8)
+		c_mi.rotation.y = float(ci) * 1.4
+		root.add_child(c_mi)
+
+	for pi in range(12):
+		var p_lat: float = -34.0 + float(pi) * 6.2
+		var p_back: float = 28.0 + float((pi * 7) % 5) * 9.0
+		var pp: Vector3 = entry_pos - fwd * p_back + right * p_lat + Vector3(0.0, 2.5 + float(pi % 3) * 1.5, 0.0)
+		var p_mi: MeshInstance3D = MeshInstance3D.new()
+		p_mi.mesh = pine_mesh
+		p_mi.material_override = bark_mat
+		p_mi.position = pp
+		p_mi.scale = Vector3(1.1, 1.15 + float(pi % 3) * 0.18, 1.1)
+		p_mi.rotation.y = float(pi) * 1.7
+		root.add_child(p_mi)
+
+	# Invisible boundary barrier across the road at entry - fwd * 5.5
+	var guard: StaticBody3D = StaticBody3D.new()
+	guard.name = "StartBackGuardrail"
+	guard.collision_layer = 1
+	guard.collision_mask = 0
+	var g_cs: CollisionShape3D = CollisionShape3D.new()
+	var g_box: BoxShape3D = BoxShape3D.new()
+	g_box.size = Vector3(18.0, 3.5, 0.8)
+	g_cs.shape = g_box
+	g_cs.position = entry_pos - fwd * 5.5 + Vector3(0.0, 1.5, 0.0)
+	g_cs.rotation.y = atan2(-fwd.x, -fwd.z)
+	guard.add_child(g_cs)
+	root.add_child(guard)
+
+
+static func _build_threshold_backdrop_forest(
+	root: Node3D,
+	end_pos: Vector3,
+	fwd: Vector3,
+	right: Vector3,
+	rock_mat: Material,
+	bark_mat: Material,
+	cluster_mesh: Mesh,
+	pine_mesh: Mesh
+) -> void:
+	for ci in range(6):
+		var c_lat: float = -26.0 + float(ci) * 10.4
+		var c_fwd: float = 22.0 + float((ci * 3) % 4) * 9.0
+		var cp: Vector3 = end_pos + fwd * c_fwd + right * c_lat + Vector3(0.0, 2.2, 0.0)
+		var c_mi: MeshInstance3D = MeshInstance3D.new()
+		c_mi.mesh = cluster_mesh
+		c_mi.material_override = rock_mat
+		c_mi.position = cp
+		c_mi.scale = Vector3(1.6, 1.5, 1.6)
+		c_mi.rotation.y = float(ci) * 1.2
+		root.add_child(c_mi)
+
+	for pi in range(16):
+		var p_lat: float = -38.0 + float(pi) * 5.0
+		var p_fwd: float = 18.0 + float((pi * 5) % 6) * 8.5
+		var pp: Vector3 = end_pos + fwd * p_fwd + right * p_lat + Vector3(0.0, 1.8 + float(pi % 4) * 1.4, 0.0)
+		var p_mi: MeshInstance3D = MeshInstance3D.new()
+		p_mi.mesh = pine_mesh
+		p_mi.material_override = bark_mat
+		p_mi.position = pp
+		p_mi.scale = Vector3(1.05, 1.1 + float(pi % 3) * 0.2, 1.05)
+		p_mi.rotation.y = float(pi) * 1.9
+		root.add_child(p_mi)
 
 
 static func _make_threshold_home_mesh(wood_mat: Material, roof_mat: Material, rock_mat: Material) -> Node3D:

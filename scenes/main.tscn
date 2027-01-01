@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Shader" path="res://shaders/starry_sky.gdshader" id="2_sky"]
@@ -10,6 +10,16 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/credits_screen.tscn" id="8_credits"]
 [ext_resource type="PackedScene" path="res://scenes/ui/dev_overlay.tscn" id="9_dev"]
 [ext_resource type="Script" path="res://scripts/world/world_streamer.gd" id="10_streamer"]
+[ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/distant_mountains.obj" id="11_mountains"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/aerial_rocks_04/albedo.jpg" id="12_mtn_alb"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mountains"]
+cull_mode = 2
+albedo_color = Color(0.28, 0.3, 0.34, 1)
+albedo_texture = ExtResource("12_mtn_alb")
+roughness = 0.96
+uv1_triplanar = true
+uv1_scale = Vector3(0.015, 0.015, 0.015)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky")
@@ -75,6 +85,12 @@ shadow_blur = 3.0
 
 [node name="WorldRoot" type="Node3D" parent="."]
 script = ExtResource("10_streamer")
+
+[node name="DistantMountains" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+extra_cull_margin = 500.0
+material_override = SubResource("StandardMaterial3D_mountains")
+mesh = ExtResource("11_mountains")
 
 [node name="Traveler" parent="." instance=ExtResource("3_traveler")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)

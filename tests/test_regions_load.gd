@@ -106,6 +106,10 @@ func _test_all_seven_regions() -> void:
 		if ho_col != null:
 			for ch in ho_col.get_children():
 				_assert_true((ch as CollisionShape3D).scale.is_equal_approx(Vector3.ONE), "HillsideRockOutcrop collider has unit scale: %s" % ids[i])
+		if i == 0:
+			_assert_true(r.get_node_or_null("GeneratedGeometry/StartBackTerrain") is MeshInstance3D, "Region 1 has StartBackTerrain")
+			_assert_true(r.get_node_or_null("GeneratedGeometry/AwakeningBarrowMound") is MeshInstance3D, "Region 1 has AwakeningBarrowMound")
+			_assert_true(r.get_node_or_null("GeneratedGeometry/StartBackGuardrail") is StaticBody3D, "Region 1 has StartBackGuardrail")
 		if i == 1:
 			var p_sensor: Area3D = r.get_node_or_null("GeneratedGeometry/Puddle_0/PuddleSurfaceSensor") as Area3D
 			_assert_true(p_sensor != null and p_sensor.collision_layer == 4, "Region 2 puddle uses non-blocking Area3D sensor on layer 4")
@@ -133,6 +137,7 @@ func _test_all_seven_regions() -> void:
 			_assert_true(r.get_node_or_null("GeneratedGeometry/CausewayGuardrails") is StaticBody3D, "Region 5 has CausewayGuardrails")
 		if i == 6:
 			_assert_true(r.get_node_or_null("GeneratedGeometry/ThresholdCottage/SolidCollider") is StaticBody3D, "Region 7 ThresholdCottage has SolidCollider")
+			_assert_true(r.get_node_or_null("GeneratedGeometry/EndBackTerrain") is MeshInstance3D, "Region 7 has EndBackTerrain")
 		r.free()
 
 	# Verify terrain elevation seam continuity (R5->R6 shore_scale==0 & R6->R7 ridge_weight==0)
