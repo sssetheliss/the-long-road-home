@@ -1,3 +1,63 @@
-[gd_scene format=3]
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Shader" path="res://shaders/starry_sky.gdshader" id="2_sky"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("2_sky")
+shader_parameter/u_time_of_day = 0.26
+shader_parameter/u_constellation_mask = 0
+shader_parameter/u_stargaze_focus = 0.0
+shader_parameter/u_star_rotation = 0.0
+shader_parameter/u_fog_tint = Color(0.24, 0.28, 0.32, 1)
+shader_parameter/u_horizon_warmth = 0.0
+
+[sub_resource type="Sky" id="Sky_starry"]
+sky_material = SubResource("ShaderMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_world"]
+background_mode = 2
+sky = SubResource("Sky_starry")
+ambient_light_source = 3
+ambient_light_energy = 0.35
+ssao_enabled = true
+ssao_radius = 1.4
+ssao_intensity = 1.6
+ssil_enabled = true
+ssil_radius = 4.0
+ssil_intensity = 0.9
+ssr_enabled = true
+ssr_max_steps = 48
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.12
+glow_hdr_threshold = 0.9
+fog_enabled = true
+fog_light_color = Color(0.24, 0.28, 0.32, 1)
+fog_density = 0.014
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.012
+volumetric_fog_albedo = Color(0.24, 0.28, 0.32, 1)
+volumetric_fog_length = 140.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
 
 [node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_world")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.353185, 0.452599, 0, 0.788011, 0.615661, -0.573576, -0.50432, 0.645994, 0, 20, 0)
+light_color = Color(0.76, 0.8, 0.86, 1)
+light_energy = 0.45
+shadow_enabled = true
+
+[node name="StarLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.939693, 0.331823, 0.082699, 0, 0.241922, -0.970296, -0.34202, 0.91178, 0.227332, 0, 25, 0)
+light_color = Color(0.54, 0.66, 0.88, 1)
+light_energy = 0.0
+shadow_enabled = true
+
+[node name="WorldRoot" type="Node3D" parent="."]

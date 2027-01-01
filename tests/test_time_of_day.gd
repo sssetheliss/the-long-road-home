@@ -1,0 +1,142 @@
+extends SceneTree
+
+const TimeOfDayScript = preload("res://scripts/autoload/time_of_day_manager.gd")
+const GameStateScript = preload("res://scripts/autoload/game_state.gd")
+
+var _failures: int = 0
+
+
+func _init() -> void:
+	print("=== test_time_of_day.gd ===")
+	_test_wrap_and_shortest_delta()
+	_test_delta_clamp()
+	_test_night_day_and_warmth()
+	_test_smooth_anchor_convergence()
+	_test_main_scene_and_shaders()
+
+	if _failures > 0:
+		printerr("FAIL: %d assertion(s) failed." % _failures)
+		quit(1)
+	else:
+		print("PASS: All Phase 2 TimeOfDay, shader & Main scene checks passed.")
+		quit(0)
+
+
+func _assert_true(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("ASSERTION FAILED: %s" % message)
+
+
+func _assert_near(actual: float, expected: float, tol: float, message: String) -> void:
+	if absf(actual - expected) > tol:
+		_failures += 1
+		printerr("ASSERTION FAILED: %s (expected=%.4f, actual=%.4f, tol=%.4f)" % [message, expected, actual, tol])
+
+
+func _test_wrap_and_shortest_delta() -> void:
+	_assert_near(TimeOfDayScript.wrap_time(1.25), 0.25, 0.0001, "wrap_time(1.25)")
+	_assert_near(TimeOfDayScript.wrap_time(-0.15), 0.85, 0.0001, "wrap_time(-0.15)")
+	_assert_near(TimeOfDayScript.shortest_cycle_delta(0.95, 0.05), 0.10, 0.0001, "shortest_cycle_delta 0.95->0.05")
+	_assert_near(TimeOfDayScript.shortest_cycle_delta(0.05, 0.95), -0.10, 0.0001, "shortest_cycle_delta 0.05->0.95")
+
+
+func _test_delta_clamp() -> void:
+	var tod: Node = TimeOfDayScript.new()
+	tod.anchor_enabled = false
+	tod.set_time_of_day(0.50)
+	tod.advance_time(50.0)
+	var expected_step: float = TimeOfDayScript.MAX_DELTA / tod.cycle_duration_seconds
+	_assert_near(tod.time_of_day, 0.50 + expected_step, 0.00001, "advance_time clamps spike to MAX_DELTA")
+	tod.free()
+
+
+func _test_night_day_and_warmth() -> void:
+	var tod: Node = TimeOfDayScript.new()
+	var region_night: Dictionary = {"index": 2, "fog_color": "#111824", "fog_density": 0.012}
+	var region_r7: Dictionary = {"index": 6, "fog_color": "#4f463d", "fog_density": 0.013}
+
+	for nt in [0.0, 0.98, 0.96]:
+		var ns: Dictionary = tod.compute_lighting_state(nt, region_night)
+		_assert_near(float(ns["night_factor"]), 1.0, 0.001, "night_factor == 1.0 at t=%.2f" % nt)
+		_assert_near(float(ns["sun_energy"]), 0.0, 0.001, "sun_energy == 0.0 at t=%.2f" % nt)
+		_assert_true(float(ns["starlight_energy"]) > 0.10, "starlight_energy > 0 at t=%.2f" % nt)
+		_assert_near(float(ns["horizon_warmth"]), 0.0, 0.001, "horizon_warmth == 0 outside Region 7 at t=%.2f" % nt)
+
+	var ds: Dictionary = tod.compute_lighting_state(0.50, region_night)
+	_assert_near(float(ds["night_factor"]), 0.0, 0.001, "night_factor == 0.0 at noon")
+	_assert_true(float(ds["sun_energy"]) > 0.5, "sun_energy > 0.5 at noon")
+	_assert_near(float(ds["starlight_energy"]), 0.0, 0.001, "starlight_energy == 0.0 at noon")
+
+	var r7_dawn: Dictionary = tod.compute_lighting_state(0.24, region_r7)
+	_assert_true(float(r7_dawn["horizon_warmth"]) > 0.5, "Region 7 dawn enables horizon_warmth > 0.5")
+
+	var other_dawn: Dictionary = tod.compute_lighting_state(0.24, region_night)
+	_assert_near(float(other_dawn["horizon_warmth"]), 0.0, 0.001, "Non-R7 dawn keeps horizon_warmth == 0.0")
+	tod.free()
+
+
+func _test_smooth_anchor_convergence() -> void:
+	var tod: Node = TimeOfDayScript.new()
+	var targets: Array[float] = [0.98, 0.96, 0.24] # Regions 3, 5, 7
+
+	for target in targets:
+		tod.anchor_enabled = true
+		tod.anchor_target_time = target
+		tod.set_time_of_day(0.50)
+
+		var max_step_jump: float = 0.0
+		var prev_t: float = tod.time_of_day
+		for _i in range(1200): # 60 seconds at 0.05 s/step
+			tod.advance_time(0.05)
+			var step_jump: float = absf(TimeOfDayScript.shortest_cycle_delta(prev_t, tod.time_of_day))
+			if step_jump > max_step_jump:
+				max_step_jump = step_jump
+			prev_t = tod.time_of_day
+
+		_assert_true(max_step_jump <= 0.01, "Smooth anchor step must stay <= 0.01 (target=%.2f, max=%.5f)" % [target, max_step_jump])
+		var dist: float = absf(TimeOfDayScript.shortest_cycle_delta(tod.time_of_day, target))
+		_assert_true(dist < 0.06, "Anchor should converge near target=%.2f within 60 s (dist=%.4f)" % [target, dist])
+
+	tod.free()
+
+
+func _test_main_scene_and_shaders() -> void:
+	var shader_paths: Array[String] = [
+		"res://shaders/starry_sky.gdshader",
+		"res://shaders/road_frost_sheen.gdshader",
+		"res://shaders/mirror_water.gdshader",
+	]
+	for path in shader_paths:
+		var sh: Resource = load(path)
+		_assert_true(sh is Shader, "%s should load as Shader" % path)
+		if sh is Shader:
+			_assert_true(not (sh as Shader).code.is_empty(), "%s code must not be empty" % path)
+
+	var packed: Resource = load("res://scenes/main.tscn")
+	_assert_true(packed is PackedScene, "main.tscn should load as PackedScene")
+	if packed is PackedScene:
+		var main_inst: Node = (packed as PackedScene).instantiate()
+		_assert_true(main_inst != null, "main.tscn should instantiate")
+		if main_inst != null:
+			var we: WorldEnvironment = main_inst.get_node_or_null("WorldEnvironment")
+			var sun: DirectionalLight3D = main_inst.get_node_or_null("SunLight")
+			var star: DirectionalLight3D = main_inst.get_node_or_null("StarLight")
+			var wr: Node3D = main_inst.get_node_or_null("WorldRoot")
+			_assert_true(we != null and we.environment != null, "Main has WorldEnvironment with Environment")
+			_assert_true(sun != null, "Main has SunLight")
+			_assert_true(star != null, "Main has StarLight")
+			_assert_true(wr != null, "Main has WorldRoot")
+
+			var gs: Node = GameStateScript.new()
+			gs.load_static_data()
+			var tod: Node = TimeOfDayScript.new()
+			tod.bind_environment(we, sun, star)
+			_assert_true(we.environment.tonemap_mode == Environment.TONE_MAPPER_AGX, "Environment tonemap_mode is AgX")
+			_assert_true(we.environment.volumetric_fog_enabled, "Volumetric fog enabled")
+			_assert_true(we.environment.ssao_enabled, "SSAO enabled")
+			_assert_true(we.environment.ssil_enabled, "SSIL enabled")
+			_assert_true(we.environment.ssr_enabled, "SSR enabled")
+			tod.free()
+			gs.free()
+			main_inst.free()

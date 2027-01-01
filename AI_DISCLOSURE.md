@@ -10,6 +10,6 @@ This document transparently tracks every AI tool used during development of ***T
 
 | Tool | Provider / Model | Purpose | Phases |
 |------|------------------|---------|--------|
-| Google Antigravity | Gemini (Google DeepMind) | Brainstorming, design spec & implementation planning, GDScript & GLSL shader authoring, JSON data authoring, automated headless tests, build/tooling automation | Phase 0–1 (ongoing) |
+| Google Antigravity | Gemini (Google DeepMind) | Brainstorming, design spec & implementation planning, GDScript & GLSL shader authoring, JSON data authoring, automated headless tests, build/tooling automation | Phase 0–2 (ongoing) |
 
 *This log will be updated at each development phase and reviewed before final jam submission.*
