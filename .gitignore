@@ -1,0 +1,17 @@
+# Godot 4 cache and generated files
+.godot/
+
+# Export / build artifacts
+build/
+*.zip
+*.exe
+*.pck
+*.x86_64
+
+# Temporary and backup files
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db

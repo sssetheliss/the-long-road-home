@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "cairns": [
+    {
+      "id": "cairn_01",
+      "region_id": "region_01_barrow",
+      "constellation_id": 1,
+      "constellation_name": "The Wanderer",
+      "text": "The stone remembers no name, only that the road still runs home."
+    },
+    {
+      "id": "cairn_02",
+      "region_id": "region_02_pines",
+      "constellation_id": 2,
+      "constellation_name": "The Departure",
+      "text": "They walked out with full packs, and left them heavy in the ash."
+    },
+    {
+      "id": "cairn_03",
+      "region_id": "region_03_stones",
+      "constellation_id": 3,
+      "constellation_name": "The Stillness",
+      "text": "When the sun grew pale, the frost learned to wait for the stars."
+    },
+    {
+      "id": "cairn_04",
+      "region_id": "region_04_hamlet",
+      "constellation_id": 4,
+      "constellation_name": "The Empty Hearth",
+      "text": "Every door was left unlatched, as if someone meant to return before dusk."
+    },
+    {
+      "id": "cairn_05",
+      "region_id": "region_05_causeway",
+      "constellation_id": 5,
+      "constellation_name": "The Crossing",
+      "text": "Those who stayed stand quietly now where the black water holds the sky."
+    },
+    {
+      "id": "cairn_06",
+      "region_id": "region_06_ridge",
+      "constellation_id": 6,
+      "constellation_name": "The Fall",
+      "text": "You turned back once, long ago, and fell beneath the turning wheel of stars."
+    },
+    {
+      "id": "cairn_07",
+      "region_id": "region_07_threshold",
+      "constellation_id": 7,
+      "constellation_name": "The Hearth",
+      "text": "Walk on, traveler. One pale light still waits past the threshold."
+    }
+  ],
+  "echoes": [
+    {
+      "id": "echo_01",
+      "region_id": "region_02_pines",
+      "text": "A wool cloak snagged on birch bark, bleached grey by quiet winters."
+    },
+    {
+      "id": "echo_02",
+      "region_id": "region_03_stones",
+      "text": "The old stones cast no shadows beneath the Milky Way."
+    },
+    {
+      "id": "echo_03",
+      "region_id": "region_04_hamlet",
+      "text": "The iron bell still answers the fog, though no one waits in the lane."
+    },
+    {
+      "id": "echo_04",
+      "region_id": "region_05_causeway",
+      "text": "Every step ripples two skies at once."
+    },
+    {
+      "id": "echo_05",
+      "region_id": "region_06_ridge",
+      "text": "The raven circles where the road remembers your footsteps."
+    }
+  ]
+}
