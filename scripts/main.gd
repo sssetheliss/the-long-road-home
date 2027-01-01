@@ -25,7 +25,23 @@ func _ready() -> void:
 		tod.bind_environment(world_env, sun_light, star_light)
 
 	_wire_ui()
+	_wire_audio()
 	_enter_title_mode()
+
+
+func _wire_audio() -> void:
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad == null:
+		return
+	if traveler != null:
+		traveler.footstep_triggered.connect(ad.play_footstep)
+		var rig: CameraRig = traveler.get_node_or_null("CameraPivot") as CameraRig
+		if rig != null:
+			rig.stargaze_focus_changed.connect(ad.set_stargaze_focus)
+	if raven_guide != null:
+		raven_guide.takeoff_started.connect(func(_from_pos: Vector3, _to_pos: Vector3) -> void:
+			ad.play_raven_call(_from_pos)
+		)
 
 
 func _wire_ui() -> void:
@@ -138,6 +154,9 @@ func trigger_ending() -> void:
 	if hud_overlay != null:
 		hud_overlay.set_interact_prompt("")
 		hud_overlay.fade_to(Color(1.0, 0.88, 0.72, 1.0), 1.6)
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null and ad.has_method("play_dawn_resolution"):
+		ad.play_dawn_resolution()
 	var gs: Node = get_node_or_null("/root/GameState")
 	var unlocked: int = int(gs.get_unlocked_constellation_count()) if gs != null else 0
 	await get_tree().create_timer(1.6).timeout

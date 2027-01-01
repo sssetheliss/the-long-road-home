@@ -45,6 +45,10 @@ func get_swing_angle() -> float:
 func _on_interact(_traveler: Node) -> void:
 	_swing_velocity = 4.2
 	var emit_pos: Vector3 = global_position if is_inside_tree() else position
+	if is_inside_tree():
+		var ad: Node = get_node_or_null("/root/AudioDirector")
+		if ad != null and ad.has_method("play_hamlet_bell"):
+			ad.play_hamlet_bell(emit_pos)
 	bell_rung.emit(emit_pos)
 	if not _echo_shown and is_inside_tree():
 		_echo_shown = true
