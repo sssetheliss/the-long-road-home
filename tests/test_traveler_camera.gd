@@ -60,6 +60,12 @@ func _test_traveler_scene_and_speeds() -> void:
 	_assert_near(traveler.compute_target_speed(false, true), 0.0, 0.001, "Resting speed == 0.0 m/s")
 	_assert_near(traveler.compute_target_speed(true, true), 0.0, 0.001, "Resting brisk speed == 0.0 m/s")
 
+	traveler.set_debug_speed_multiplier(6.0)
+	if OS.is_debug_build():
+		_assert_near(traveler.compute_target_speed(false, false), 2.4 * 6.0, 0.001, "Debug speed boost 6x scales walk speed")
+		_assert_near(traveler.compute_target_speed(false, true), 0.0, 0.001, "Debug speed boost stays 0.0 while resting")
+	traveler.set_debug_speed_multiplier(1.0)
+
 	traveler.set_resting(true)
 	_assert_true(traveler.is_resting, "set_resting(true) sets is_resting")
 	traveler.set_resting(false)

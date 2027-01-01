@@ -18,6 +18,7 @@ signal rest_state_changed(is_resting: bool)
 var is_resting: bool = false
 var gameplay_active: bool = false
 var current_wind_strength: float = 0.40
+var debug_speed_multiplier: float = 1.0
 
 var _step_accum: float = 0.0
 var _stride_phase: float = 0.0
@@ -53,10 +54,18 @@ func _ensure_nodes() -> void:
 		_cloak_mesh = _body_visual.get_node_or_null("CloakMesh") as MeshInstance3D
 
 
+func set_debug_speed_multiplier(mult: float) -> void:
+	if not OS.is_debug_build():
+		debug_speed_multiplier = 1.0
+		return
+	debug_speed_multiplier = clampf(mult, 1.0, 12.0)
+
+
 func compute_target_speed(is_brisk: bool, resting: bool) -> float:
 	if resting:
 		return 0.0
-	return brisk_walk_speed if is_brisk else base_walk_speed
+	var base: float = brisk_walk_speed if is_brisk else base_walk_speed
+	return base * (debug_speed_multiplier if OS.is_debug_build() else 1.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -97,6 +106,8 @@ func _physics_process(delta: float) -> void:
 	var target_speed: float = compute_target_speed(is_brisk, is_resting)
 	var target_horiz: Vector3 = wish_dir * target_speed
 	var rate: float = acceleration if wish_dir.length_squared() > 0.001 else deceleration
+	if OS.is_debug_build() and debug_speed_multiplier > 1.0:
+		rate *= clampf(debug_speed_multiplier * 0.65, 1.0, 4.0)
 	var blend: float = 1.0 - exp(-rate * dt)
 
 	velocity.x = lerpf(velocity.x, target_horiz.x, blend)
@@ -123,6 +134,8 @@ func _physics_process(delta: float) -> void:
 	if not is_resting and is_on_floor() and horiz_speed > 0.2:
 		_step_accum += horiz_speed * dt
 		var threshold: float = step_distance_brisk if is_brisk else step_distance_base
+		if OS.is_debug_build() and debug_speed_multiplier > 1.0:
+			threshold *= sqrt(debug_speed_multiplier)
 		if _step_accum >= threshold:
 			_step_accum -= threshold
 			footstep_triggered.emit(detect_surface_type(), global_position, is_brisk)

@@ -2,12 +2,18 @@ class_name DevOverlay
 extends CanvasLayer
 
 signal region_warp_requested(region_index: int)
+signal speed_multiplier_changed(multiplier: float)
+
+const SPEED_PRESETS: Array[float] = [1.0, 3.0, 6.0, 10.0]
 
 var _panel: Control = null
 var _status_label: Label = null
+var _speed_badge: Label = null
 var _tod_slider: HSlider = null
 var _pause_clock_check: CheckButton = null
 var _syncing: bool = false
+var _speed_idx: int = 0
+var _speed_mult: float = 1.0
 
 
 static func is_allowed() -> bool:
@@ -22,6 +28,7 @@ func _ready() -> void:
 	_ensure_nodes()
 	if _panel != null:
 		_panel.visible = false
+	_update_speed_badge()
 	_wire_controls()
 
 
@@ -31,6 +38,8 @@ func _ensure_nodes() -> void:
 	var base: String = "Panel/Margin/VBox/"
 	if _status_label == null:
 		_status_label = get_node_or_null(base + "StatusLabel") as Label
+	if _speed_badge == null:
+		_speed_badge = get_node_or_null("SpeedBadge") as Label
 	if _tod_slider == null:
 		_tod_slider = get_node_or_null(base + "TodSlider") as HSlider
 	if _pause_clock_check == null:
@@ -45,6 +54,14 @@ func _wire_controls() -> void:
 			if btn != null:
 				var idx: int = i
 				btn.pressed.connect(func() -> void: region_warp_requested.emit(idx))
+
+	var speed_row: Node = get_node_or_null("Panel/Margin/VBox/SpeedButtons")
+	if speed_row != null:
+		for i in range(mini(speed_row.get_child_count(), SPEED_PRESETS.size())):
+			var s_btn: Button = speed_row.get_child(i) as Button
+			if s_btn != null:
+				var val: float = SPEED_PRESETS[i]
+				s_btn.pressed.connect(func() -> void: set_speed_multiplier(val))
 
 	if _tod_slider != null:
 		_tod_slider.value_changed.connect(func(v: float) -> void:
@@ -81,6 +98,30 @@ func _wire_controls() -> void:
 	)
 
 
+func set_speed_multiplier(mult: float) -> void:
+	if not is_allowed():
+		return
+	_speed_mult = clampf(mult, 1.0, 12.0)
+	for i in range(SPEED_PRESETS.size()):
+		if is_equal_approx(SPEED_PRESETS[i], _speed_mult):
+			_speed_idx = i
+			break
+	_update_speed_badge()
+	speed_multiplier_changed.emit(_speed_mult)
+
+
+func _update_speed_badge() -> void:
+	_ensure_nodes()
+	if _speed_badge == null:
+		return
+	if _speed_mult > 1.01:
+		_speed_badge.text = "[DEV] Speed: %dx  (F4 cycle | F3 menu)" % int(round(_speed_mult))
+		_speed_badge.visible = true
+	else:
+		_speed_badge.text = ""
+		_speed_badge.visible = false
+
+
 func _connect_btn(path: String, cb: Callable) -> void:
 	var btn: Button = get_node_or_null(path) as Button
 	if btn != null:
@@ -97,10 +138,23 @@ func _set_tod(val: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_allowed():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_F3:
-		_ensure_nodes()
-		if _panel != null:
-			_panel.visible = not _panel.visible
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc: int = (event as InputEventKey).physical_keycode
+		if kc == KEY_F3:
+			_ensure_nodes()
+			if _panel != null:
+				_panel.visible = not _panel.visible
+				if DisplayServer.get_name() != "headless":
+					if _panel.visible:
+						Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+					else:
+						var parent_node: Node = get_parent()
+						if parent_node != null and "_in_gameplay" in parent_node and "_is_paused" in parent_node:
+							if bool(parent_node._in_gameplay) and not bool(parent_node._is_paused):
+								Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif kc == KEY_F4:
+			_speed_idx = (_speed_idx + 1) % SPEED_PRESETS.size()
+			set_speed_multiplier(SPEED_PRESETS[_speed_idx])
 
 
 func _process(_delta: float) -> void:
@@ -113,9 +167,10 @@ func _process(_delta: float) -> void:
 	var stargaze: float = float(tod.stargaze_focus) if tod != null else 0.0
 	var mask: int = int(gs.unlocked_constellations_mask) if gs != null else 0
 	if _status_label != null:
-		_status_label.text = "FPS:%d | R%d | ToD:%.3f | Gaze:%.2f | Mask:%d" % [
+		_status_label.text = "FPS:%d | R%d | Spd:%dx | ToD:%.3f | Gaze:%.2f | Mask:%d" % [
 			Engine.get_frames_per_second(),
 			region_idx + 1,
+			int(round(_speed_mult)),
 			t,
 			stargaze,
 			mask,

@@ -67,8 +67,11 @@ func _wire_ui() -> void:
 	if credits_screen != null:
 		credits_screen.credits_finished.connect(_enter_title_mode)
 
-	if dev_overlay != null and dev_overlay.has_signal("region_warp_requested"):
-		dev_overlay.region_warp_requested.connect(_on_dev_region_warp)
+	if dev_overlay != null:
+		if dev_overlay.has_signal("region_warp_requested"):
+			dev_overlay.region_warp_requested.connect(_on_dev_region_warp)
+		if dev_overlay.has_signal("speed_multiplier_changed") and traveler != null:
+			dev_overlay.speed_multiplier_changed.connect(traveler.set_debug_speed_multiplier)
 
 
 func _unhandled_input(event: InputEvent) -> void:
