@@ -63,12 +63,15 @@ transform = Transform3D(0.819152, -0.353185, 0.452599, 0, 0.788011, 0.615661, -0
 light_color = Color(0.76, 0.8, 0.86, 1)
 light_energy = 0.45
 shadow_enabled = true
+shadow_blur = 2.4
 
 [node name="StarLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.939693, 0.331823, 0.082699, 0, 0.241922, -0.970296, -0.34202, 0.91178, 0.227332, 0, 25, 0)
 light_color = Color(0.54, 0.66, 0.88, 1)
 light_energy = 0.0
 shadow_enabled = true
+shadow_opacity = 0.35
+shadow_blur = 3.0
 
 [node name="WorldRoot" type="Node3D" parent="."]
 script = ExtResource("10_streamer")

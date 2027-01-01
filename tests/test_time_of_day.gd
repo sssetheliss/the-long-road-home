@@ -69,6 +69,10 @@ func _test_night_day_and_warmth() -> void:
 	_assert_true(float(ds["sun_energy"]) > 0.5, "sun_energy > 0.5 at noon")
 	_assert_near(float(ds["starlight_energy"]), 0.0, 0.001, "starlight_energy == 0.0 at noon")
 
+	# Pre-dawn before actual sunrise MUST NOT leak a horizontal sun beam across the ground
+	var predawn: Dictionary = tod.compute_lighting_state(0.20, region_night)
+	_assert_near(float(predawn["sun_energy"]), 0.0, 0.001, "No phantom pre-dawn sun_energy before sunrise (t=0.20)")
+
 	var r7_dawn: Dictionary = tod.compute_lighting_state(0.24, region_r7)
 	_assert_true(float(r7_dawn["horizon_warmth"]) > 0.5, "Region 7 dawn enables horizon_warmth > 0.5")
 

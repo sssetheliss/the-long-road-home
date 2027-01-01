@@ -153,6 +153,22 @@ func _test_interactables() -> void:
 	traveler.free()
 	hearth.free()
 
+	# Verify solid colliders on WaystoneCairn, Hearthstone & HamletBell + puddle raycast setup
+	for sc_path in [
+		"res://scenes/interactables/waystone_cairn.tscn",
+		"res://scenes/interactables/hearthstone.tscn",
+		"res://scenes/interactables/hamlet_bell.tscn",
+	]:
+		var inst: Node = (load(sc_path) as PackedScene).instantiate()
+		var sc: StaticBody3D = inst.get_node_or_null("SolidCollider") as StaticBody3D
+		_assert_true(sc != null and sc.collision_layer == 1, "%s has SolidCollider StaticBody3D on layer 1" % sc_path)
+		inst.free()
+
+	var tr_ray_inst: TravelerController = (load("res://scenes/player/traveler.tscn") as PackedScene).instantiate() as TravelerController
+	var ray: RayCast3D = tr_ray_inst.get_node_or_null("SurfaceRayCast") as RayCast3D
+	_assert_true(ray != null and ray.collide_with_areas and ray.collision_mask == 5, "Traveler SurfaceRayCast detects layer 1 terrain + layer 4 puddle Area3D sensors")
+	tr_ray_inst.free()
+
 	# EndingThreshold
 	var end_door: EndingThreshold = (load("res://scenes/interactables/ending_threshold.tscn") as PackedScene).instantiate() as EndingThreshold
 	_assert_true(end_door.is_in_group("interactable"), "EndingThreshold in interactable group")

@@ -97,6 +97,9 @@ func _test_all_seven_regions() -> void:
 		r.ensure_geometry_built()
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadMesh") is MeshInstance3D, "Built RoadMesh: %s" % ids[i])
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadCollider") is StaticBody3D, "Built RoadCollider: %s" % ids[i])
+		if i == 1:
+			var p_sensor: Area3D = r.get_node_or_null("GeneratedGeometry/Puddle_0/PuddleSurfaceSensor") as Area3D
+			_assert_true(p_sensor != null and p_sensor.collision_layer == 4, "Region 2 puddle uses non-blocking Area3D sensor on layer 4")
 		r.free()
 
 
@@ -130,4 +133,10 @@ func _test_world_streamer_stitching() -> void:
 	ws.stream_around(4)
 	_assert_true(ws.get_loaded_region_indices().has(4), "Active region 4 loaded")
 	_assert_true(not ws.get_loaded_region_indices().has(0), "Distant region 0 unloaded after warp to 4")
+
+	# Verify seam hysteresis deadband prevents ping-ponging (seam at z = -720.0)
+	_assert_eq(WorldStreamer.evaluate_seam_transition(-719.0, 0.0, -720.0, 0, 7), 0, "No premature forward flip at -719")
+	_assert_eq(WorldStreamer.evaluate_seam_transition(-727.0, 0.0, -720.0, 0, 7), 1, "Forward flip after crossing seam by 6m (-727)")
+	_assert_eq(WorldStreamer.evaluate_seam_transition(-727.0, -720.0, -1870.0, 1, 7), 1, "No backward ping-pong right after entering R1 (-727)")
+	_assert_eq(WorldStreamer.evaluate_seam_transition(-705.0, -720.0, -1870.0, 1, 7), 0, "Backward flip after retreating 14m past seam (-705)")
 	ws.free()

@@ -276,21 +276,27 @@ func _instantiate_region(index: int, packed: PackedScene) -> RegionRoot:
 	return inst
 
 
+static func evaluate_seam_transition(traveler_z: float, entry_z: float, exit_z: float, current_idx: int, total_regions: int) -> int:
+	# Clean 20m hysteresis deadband around seams (neighbors are already preloaded):
+	# forward crosses at exit_z - 6.0; backward crosses at entry_z + 14.0 -> zero ping-pong!
+	if current_idx + 1 < total_regions and traveler_z < exit_z - 6.0:
+		return current_idx + 1
+	if current_idx - 1 >= 0 and traveler_z > entry_z + 14.0:
+		return current_idx - 1
+	return current_idx
+
+
 func _check_region_transition(traveler_pos: Vector3) -> void:
 	var cur: RegionRoot = _loaded_regions.get(active_region_index, null) as RegionRoot
 	if cur == null:
 		return
 	var exit_m: Marker3D = cur.get_exit_seam()
-	if exit_m != null and active_region_index + 1 < _region_paths.size():
-		var exit_world: Vector3 = cur.transform.origin + exit_m.position
-		if traveler_pos.distance_to(exit_world) < 28.0 or traveler_pos.z < exit_world.z + 22.0:
-			stream_around(active_region_index + 1)
-			return
 	var entry_m: Marker3D = cur.get_entry_seam()
-	if entry_m != null and active_region_index - 1 >= 0:
-		var entry_world: Vector3 = cur.transform.origin + entry_m.position
-		if traveler_pos.z > entry_world.z + 18.0:
-			stream_around(active_region_index - 1)
+	var exit_z: float = cur.transform.origin.z + exit_m.position.z if exit_m != null else -INF
+	var entry_z: float = cur.transform.origin.z + entry_m.position.z if entry_m != null else INF
+	var next_idx: int = evaluate_seam_transition(traveler_pos.z, entry_z, exit_z, active_region_index, _region_paths.size())
+	if next_idx != active_region_index:
+		stream_around(next_idx)
 
 
 func _sync_subsystems_for_region(index: int, node: RegionRoot) -> void:

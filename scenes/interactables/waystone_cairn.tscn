@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/interactables/waystone_cairn.gd" id="1_cairn"]
 [ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/runestone_u240.obj" id="2_rune_mesh"]
@@ -10,6 +10,9 @@
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_cairn"]
 radius = 4.4
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_solid"]
+size = Vector3(1.45, 2.55, 0.72)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_runestone"]
 resource_local_to_scene = true
@@ -66,3 +69,11 @@ light_color = Color(0.68, 0.8, 0.96, 1)
 light_energy = 0.0
 omni_range = 3.8
 omni_attenuation = 1.6
+
+[node name="SolidCollider" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SolidCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+shape = SubResource("BoxShape3D_solid")

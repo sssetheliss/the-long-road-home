@@ -201,7 +201,8 @@ func compute_lighting_state(t: float, region_dict: Dictionary) -> Dictionary:
 
 	var sun_angle: float = (ft - 0.25) * TAU
 	var sun_elev_sin: float = sin(sun_angle)
-	var sun_pitch_deg: float = lerpf(-8.0, -52.0, clampf(sun_elev_sin, 0.0, 1.0))
+	var sun_above: float = smoothstep(0.03, 0.24, sun_elev_sin)
+	var sun_pitch_deg: float = lerpf(-16.0, -52.0, clampf(sun_elev_sin, 0.0, 1.0))
 
 	var region_idx: int = int(region_dict.get("index", active_region_index))
 	var horizon_warmth: float = 0.0
@@ -227,7 +228,7 @@ func compute_lighting_state(t: float, region_dict: Dictionary) -> Dictionary:
 	var volumetric_fog_density: float = clampf(fog_density * 0.85, 0.004, 0.045)
 
 	var sun_color: Color = Color(0.76, 0.80, 0.86).lerp(Color(0.96, 0.72, 0.48), horizon_warmth * twilight_factor)
-	var sun_energy: float = day_factor * (0.28 + 0.78 * maxf(sun_elev_sin, 0.0))
+	var sun_energy: float = day_factor * sun_above * (0.28 + 0.78 * clampf(sun_elev_sin, 0.0, 1.0))
 
 	var starlight_color: Color = Color(0.54, 0.66, 0.88)
 	var starlight_energy: float = night_factor * (0.21 + 0.05 * stargaze_focus)

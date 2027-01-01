@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/interactables/hearthstone.gd" id="1_hearth"]
 [ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/hearthstone_ring.obj" id="2_ring"]
@@ -8,6 +8,10 @@
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_hearth"]
 radius = 3.0
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_solid"]
+height = 0.65
+radius = 0.92
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone_ring"]
 albedo_color = Color(0.38, 0.39, 0.41, 1)
@@ -98,3 +102,11 @@ draw_pass_1 = SubResource("QuadMesh_spark")
 
 [node name="SeatMarker" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 1.65)
+
+[node name="SolidCollider" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SolidCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, 0)
+shape = SubResource("CylinderShape3D_solid")

@@ -446,13 +446,17 @@ static func _add_puddles(root: Node3D, curve: Curve3D, total_len: float, count: 
 		puddle.material_override = puddle_mat
 		root.add_child(puddle)
 
-		var p_area: StaticBody3D = StaticBody3D.new()
+		var p_area: Area3D = Area3D.new()
+		p_area.name = "PuddleSurfaceSensor"
 		p_area.set_meta("surface_type", "puddle")
 		p_area.add_to_group("surface_puddle")
-		p_area.collision_layer = 1
+		p_area.collision_layer = 4
+		p_area.collision_mask = 0
+		p_area.monitoring = false
+		p_area.monitorable = true
 		var cs: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new()
-		box.size = Vector3(pw * 0.72, 0.04, pl * 0.72)
+		box.size = Vector3(pw * 0.72, 0.08, pl * 0.72)
 		cs.shape = box
 		p_area.add_child(cs)
 		puddle.add_child(p_area)

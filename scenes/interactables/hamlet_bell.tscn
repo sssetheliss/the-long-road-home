@@ -1,9 +1,12 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/interactables/hamlet_bell.gd" id="1_bell"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_bell"]
 radius = 3.0
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_post_col"]
+size = Vector3(0.32, 2.8, 0.32)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
 albedo_color = Color(0.16, 0.13, 0.10, 1)
@@ -53,3 +56,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.66, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.34, 0)
 material_override = SubResource("StandardMaterial3D_iron")
 mesh = SubResource("CylinderMesh_bell")
+
+[node name="SolidCollider" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="LeftPostCol" type="CollisionShape3D" parent="SolidCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 1.4, 0)
+shape = SubResource("BoxShape3D_post_col")
+
+[node name="RightPostCol" type="CollisionShape3D" parent="SolidCollider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 1.4, 0)
+shape = SubResource("BoxShape3D_post_col")

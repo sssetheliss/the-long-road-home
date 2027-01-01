@@ -57,6 +57,8 @@ mesh = SubResource("SphereMesh_headvoid")
 [node name="SurfaceRayCast" type="RayCast3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
 target_position = Vector3(0, -0.75, 0)
+collision_mask = 5
+collide_with_areas = true
 
 [node name="InteractArea" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)

@@ -92,12 +92,19 @@ func _test_region_and_surface_routing() -> void:
 		ad.set_region(r_idx)
 		_assert_eq(ad.current_region_index, r_idx, "AudioDirector sets region %d" % r_idx)
 
-	# Verify cairn awakening chime uses dedicated oneshot player & never overwrites regional motif
+	# Verify same-track region transition (R0 -> R1) skips restart, while track change (R1 -> R2) swaps cleanly
 	ad.set_region(0)
+	var player_r0: AudioStreamPlayer = ad._motif_player
 	var motif_before: AudioStream = ad._motif_player.stream
 	_assert_true(motif_before != null, "Region 0 sets active motif stream")
+	ad.set_region(1)
+	_assert_eq(ad._motif_player, player_r0, "R0->R1 keeps exact same motif player (zero restart glitch)")
+	ad.set_region(2)
+	_assert_true(ad._motif_player != player_r0, "R1->R2 crossfades onto secondary motif player")
+	ad.set_region(0)
+	var motif_r0_again: AudioStream = ad._motif_player.stream
 	_assert_true(ad.play_cairn_awakening(), "play_cairn_awakening succeeds")
-	_assert_eq(ad._motif_player.stream, motif_before, "Cairn chime does NOT overwrite regional motif player")
+	_assert_eq(ad._motif_player.stream, motif_r0_again, "Cairn chime does NOT overwrite regional motif player")
 
 	for s_type in ["earth", "stone", "wood_plank", "puddle"]:
 		_assert_eq(AudioDirectorScript.resolve_footstep_paths(s_type).size(), 2, "Surface %s has 2 footsteps" % s_type)

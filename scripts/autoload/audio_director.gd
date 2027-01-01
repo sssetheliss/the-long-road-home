@@ -47,8 +47,15 @@ var stargaze_focus: float = 0.0
 var _amb_a: AudioStreamPlayer = null
 var _amb_b: AudioStreamPlayer = null
 var _amb_active_is_a: bool = true
+var _current_amb_path: String = ""
+var _amb_tween: Tween = null
 var _drone_player: AudioStreamPlayer = null
+var _motif_a: AudioStreamPlayer = null
+var _motif_b: AudioStreamPlayer = null
+var _motif_active_is_a: bool = true
 var _motif_player: AudioStreamPlayer = null
+var _current_motif_path: String = ""
+var _motif_tween: Tween = null
 var _stargaze_player: AudioStreamPlayer = null
 var _oneshot_music_player: AudioStreamPlayer = null
 var _sfx_pool: Array[AudioStreamPlayer] = []
@@ -82,7 +89,13 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	for p in [_amb_a, _amb_b, _drone_player, _motif_player, _stargaze_player, _oneshot_music_player]:
+	if _amb_tween != null:
+		_amb_tween.kill()
+		_amb_tween = null
+	if _motif_tween != null:
+		_motif_tween.kill()
+		_motif_tween = null
+	for p in [_amb_a, _amb_b, _drone_player, _motif_a, _motif_b, _stargaze_player, _oneshot_music_player]:
 		if p != null:
 			p.stop()
 			p.stream = null
@@ -96,7 +109,9 @@ func _create_players() -> void:
 	_amb_a = _make_player("AmbienceA", "Ambience")
 	_amb_b = _make_player("AmbienceB", "Ambience")
 	_drone_player = _make_player("DronePlayer", "Music")
-	_motif_player = _make_player("MotifPlayer", "Music")
+	_motif_a = _make_player("MotifA", "Music")
+	_motif_b = _make_player("MotifB", "Music")
+	_motif_player = _motif_a
 	_stargaze_player = _make_player("StargazePlayer", "Music")
 	_oneshot_music_player = _make_player("OneshotMusicPlayer", "Music")
 	for i in range(SFX_POOL_SIZE):
@@ -148,24 +163,52 @@ func set_region(region_index: int) -> void:
 	current_region_index = clampi(region_index, 0, 6)
 	var amb_path: String = String(REGION_AMBIENCE.get(current_region_index, ""))
 	var motif_path: String = String(REGION_MOTIF.get(current_region_index, ""))
+	var mix: Dictionary = compute_stargaze_mix(stargaze_focus)
+
 	if _amb_a != null and _amb_b != null and not amb_path.is_empty():
-		var incoming: AudioStreamPlayer = _amb_b if _amb_active_is_a else _amb_a
-		var outgoing: AudioStreamPlayer = _amb_a if _amb_active_is_a else _amb_b
-		_amb_active_is_a = not _amb_active_is_a
-		if _start_loop(incoming, amb_path, -24.0):
-			var mix: Dictionary = compute_stargaze_mix(stargaze_focus)
-			if is_inside_tree():
-				var tw: Tween = create_tween()
-				tw.set_parallel(true)
-				tw.tween_property(incoming, "volume_db", float(mix["wind_duck_db"]), 1.8)
-				if outgoing.playing:
-					tw.tween_property(outgoing, "volume_db", -48.0, 1.8)
-			else:
-				incoming.volume_db = float(mix["wind_duck_db"])
-	if _motif_player != null and not motif_path.is_empty():
-		# Loop regional melodic folk music continuously everywhere except the R7 ending resolution
-		var should_loop: bool = (current_region_index != 6)
-		_play_music_player(_motif_player, motif_path, -8.5, should_loop)
+		var active_amb: AudioStreamPlayer = _amb_a if _amb_active_is_a else _amb_b
+		var skip_amb: bool = (amb_path == _current_amb_path and (active_amb.playing or not is_inside_tree()))
+		if not skip_amb:
+			var incoming: AudioStreamPlayer = _amb_b if _amb_active_is_a else _amb_a
+			var outgoing: AudioStreamPlayer = active_amb
+			_amb_active_is_a = not _amb_active_is_a
+			_current_amb_path = amb_path
+			if _start_loop(incoming, amb_path, -42.0):
+				if is_inside_tree():
+					if _amb_tween != null:
+						_amb_tween.kill()
+					_amb_tween = create_tween()
+					_amb_tween.set_parallel(true)
+					_amb_tween.tween_property(incoming, "volume_db", float(mix["wind_duck_db"]), 2.0)
+					if outgoing.playing:
+						_amb_tween.tween_property(outgoing, "volume_db", -48.0, 2.0)
+						_amb_tween.chain().tween_callback(outgoing.stop)
+				else:
+					incoming.volume_db = float(mix["wind_duck_db"])
+
+	if _motif_a != null and _motif_b != null and not motif_path.is_empty():
+		var active_m: AudioStreamPlayer = _motif_a if _motif_active_is_a else _motif_b
+		var skip_motif: bool = (motif_path == _current_motif_path and (active_m.playing or not is_inside_tree()))
+		if not skip_motif:
+			# Loop regional melodic folk music continuously everywhere except the R7 ending resolution
+			var should_loop: bool = (current_region_index != 6)
+			var inc_m: AudioStreamPlayer = _motif_b if _motif_active_is_a else _motif_a
+			var out_m: AudioStreamPlayer = active_m
+			_motif_active_is_a = not _motif_active_is_a
+			_motif_player = inc_m
+			_current_motif_path = motif_path
+			if _play_music_player(inc_m, motif_path, -42.0, should_loop):
+				if is_inside_tree():
+					if _motif_tween != null:
+						_motif_tween.kill()
+					_motif_tween = create_tween()
+					_motif_tween.set_parallel(true)
+					_motif_tween.tween_property(inc_m, "volume_db", -8.5, 2.4)
+					if out_m.playing:
+						_motif_tween.tween_property(out_m, "volume_db", -48.0, 2.4)
+						_motif_tween.chain().tween_callback(out_m.stop)
+				else:
+					inc_m.volume_db = -8.5
 
 
 func set_stargaze_focus(focus: float) -> void:
