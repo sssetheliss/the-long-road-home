@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/interactables/hearthstone.gd" id="1_hearth"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_hearth"]
+radius = 2.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hearth"]
+albedo_color = Color(0.20, 0.20, 0.21, 1)
+roughness = 0.90
+
+[sub_resource type="TorusMesh" id="TorusMesh_ring"]
+inner_radius = 0.55
+outer_radius = 0.92
+
+[node name="Hearthstone" type="Area3D" groups=["interactable"]]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_hearth")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("SphereShape3D_hearth")
+
+[node name="RingMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 1, 0, 0.14, 0)
+material_override = SubResource("StandardMaterial3D_hearth")
+mesh = SubResource("TorusMesh_ring")
+
+[node name="SeatMarker" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 1.35)

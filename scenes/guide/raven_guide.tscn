@@ -1,0 +1,61 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/guide/raven_guide.gd" id="1_raven"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_feather"]
+albedo_color = Color(0.035, 0.038, 0.048, 1)
+roughness = 0.62
+metallic = 0.08
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
+radius = 0.10
+height = 0.42
+
+[sub_resource type="SphereMesh" id="SphereMesh_head"]
+radius = 0.075
+height = 0.15
+
+[sub_resource type="PrismMesh" id="PrismMesh_beak"]
+size = Vector3(0.04, 0.11, 0.045)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wing"]
+size = Vector3(0.46, 0.025, 0.18)
+
+[node name="RavenGuide" type="Node3D"]
+script = ExtResource("1_raven")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.34202, 0.939693, 0, -0.939693, 0.34202, 0, 0.14, 0)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("CapsuleMesh_body")
+
+[node name="HeadMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, -0.18)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("SphereMesh_head")
+
+[node name="BeakMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.23, -0.28)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("PrismMesh_beak")
+
+[node name="TailMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.55, 0, 0, 0, 0.85, 0.3, 0, -0.05, 1.35, 0, 0.09, 0.28)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("BoxMesh_wing")
+
+[node name="LeftWingPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.17, 0)
+
+[node name="LeftWingMesh" type="MeshInstance3D" parent="LeftWingPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.23, 0, 0.02)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("BoxMesh_wing")
+
+[node name="RightWingPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.17, 0)
+
+[node name="RightWingMesh" type="MeshInstance3D" parent="RightWingPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.23, 0, 0.02)
+material_override = SubResource("StandardMaterial3D_feather")
+mesh = SubResource("BoxMesh_wing")

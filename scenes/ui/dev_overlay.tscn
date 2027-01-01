@@ -1,0 +1,105 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/debug/dev_overlay.gd" id="1_dev"]
+
+[node name="DevOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 100
+script = ExtResource("1_dev")
+
+[node name="Panel" type="PanelContainer" parent="."]
+visible = false
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 416.0
+offset_bottom = 260.0
+
+[node name="Margin" type="MarginContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="Label" parent="Panel/Margin/VBox"]
+layout_mode = 2
+text = "DEV OVERLAY (F3 — stripped in release)"
+
+[node name="StatusLabel" type="Label" parent="Panel/Margin/VBox"]
+layout_mode = 2
+text = "FPS:0 | R1 | ToD:0.000 | Gaze:0.00 | Mask:0"
+
+[node name="RegionLabel" type="Label" parent="Panel/Margin/VBox"]
+layout_mode = 2
+text = "Warp Region:"
+
+[node name="RegionButtons" type="HBoxContainer" parent="Panel/Margin/VBox"]
+layout_mode = 2
+
+[node name="R1" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "1"
+
+[node name="R2" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "2"
+
+[node name="R3" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "3"
+
+[node name="R4" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "4"
+
+[node name="R5" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "5"
+
+[node name="R6" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "6"
+
+[node name="R7" type="Button" parent="Panel/Margin/VBox/RegionButtons"]
+layout_mode = 2
+text = "7"
+
+[node name="TodSlider" type="HSlider" parent="Panel/Margin/VBox"]
+layout_mode = 2
+max_value = 1.0
+step = 0.005
+value = 0.26
+
+[node name="QuickTime" type="HBoxContainer" parent="Panel/Margin/VBox"]
+layout_mode = 2
+
+[node name="NightBtn" type="Button" parent="Panel/Margin/VBox/QuickTime"]
+layout_mode = 2
+text = "Night 0.98"
+
+[node name="DawnBtn" type="Button" parent="Panel/Margin/VBox/QuickTime"]
+layout_mode = 2
+text = "Dawn 0.24"
+
+[node name="DayBtn" type="Button" parent="Panel/Margin/VBox/QuickTime"]
+layout_mode = 2
+text = "Day 0.50"
+
+[node name="PauseClockCheck" type="CheckButton" parent="Panel/Margin/VBox"]
+layout_mode = 2
+text = "Pause Clock"
+
+[node name="ConstellationRow" type="HBoxContainer" parent="Panel/Margin/VBox"]
+layout_mode = 2
+
+[node name="UnlockAllBtn" type="Button" parent="Panel/Margin/VBox/ConstellationRow"]
+layout_mode = 2
+text = "Unlock All 7"
+
+[node name="ResetMaskBtn" type="Button" parent="Panel/Margin/VBox/ConstellationRow"]
+layout_mode = 2
+text = "Reset Mask"

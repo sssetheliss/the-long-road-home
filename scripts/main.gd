@@ -5,6 +5,15 @@ extends Node3D
 @onready var star_light: DirectionalLight3D = $StarLight
 @onready var world_root: Node3D = $WorldRoot
 @onready var traveler: TravelerController = $Traveler
+@onready var raven_guide: RavenGuide = $RavenGuide
+@onready var hud_overlay: HudOverlay = $HudOverlay
+@onready var title_screen: TitleScreen = $TitleScreen
+@onready var pause_menu: PauseMenu = $PauseMenu
+@onready var credits_screen: CreditsScreen = $CreditsScreen
+@onready var dev_overlay: DevOverlay = $DevOverlay
+
+var _in_gameplay: bool = false
+var _is_paused: bool = false
 
 
 func _ready() -> void:
@@ -14,3 +23,135 @@ func _ready() -> void:
 	var tod: Node = get_node_or_null("/root/TimeOfDayManager")
 	if tod != null and tod.has_method("bind_environment"):
 		tod.bind_environment(world_env, sun_light, star_light)
+
+	_wire_ui()
+	_enter_title_mode()
+
+
+func _wire_ui() -> void:
+	if title_screen != null:
+		title_screen.start_new_journey.connect(_on_start_new_journey)
+		title_screen.continue_journey.connect(_on_continue_journey)
+		title_screen.quit_requested.connect(func() -> void: get_tree().quit())
+
+	if pause_menu != null:
+		pause_menu.resume_requested.connect(_resume_gameplay)
+		pause_menu.return_to_title_requested.connect(_enter_title_mode)
+
+	if credits_screen != null:
+		credits_screen.credits_finished.connect(_enter_title_mode)
+
+	if dev_overlay != null and dev_overlay.has_signal("region_warp_requested"):
+		dev_overlay.region_warp_requested.connect(_on_dev_region_warp)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _in_gameplay:
+		return
+	if event.is_action_pressed("pause"):
+		if _is_paused:
+			_resume_gameplay()
+		else:
+			_open_pause()
+
+
+func _process(_delta: float) -> void:
+	if not _in_gameplay or _is_paused or traveler == null or hud_overlay == null:
+		return
+	if raven_guide != null:
+		raven_guide.check_traveler_proximity(traveler.global_position)
+
+	var nearest: Node = traveler.get_nearest_interactable()
+	if nearest != null and nearest.has_method("get_prompt_text"):
+		var label: String = nearest.get_prompt_text()
+		hud_overlay.set_interact_prompt("[E] %s" % label if not label.is_empty() else "")
+	else:
+		hud_overlay.set_interact_prompt("")
+
+
+func _enter_title_mode() -> void:
+	_in_gameplay = false
+	_is_paused = false
+	get_tree().paused = false
+	if pause_menu != null:
+		pause_menu.close_menu()
+	if credits_screen != null:
+		credits_screen.visible = false
+	if hud_overlay != null:
+		hud_overlay.set_interact_prompt("")
+		hud_overlay.set_fade_color_alpha(Color.BLACK, 0.0)
+	if title_screen != null:
+		var gs: Node = get_node_or_null("/root/GameState")
+		var has_save: bool = gs != null and gs.has_method("has_save") and gs.has_save()
+		title_screen.refresh_continue_visibility(has_save)
+		title_screen.visible = true
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_start_new_journey() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		gs.reset_journey(true)
+		gs.save_to_path()
+	_begin_gameplay()
+
+
+func _on_continue_journey() -> void:
+	_begin_gameplay()
+
+
+func _begin_gameplay() -> void:
+	_in_gameplay = true
+	_is_paused = false
+	get_tree().paused = false
+	if title_screen != null:
+		title_screen.visible = false
+	if pause_menu != null:
+		pause_menu.close_menu()
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _open_pause() -> void:
+	_is_paused = true
+	get_tree().paused = true
+	if hud_overlay != null:
+		hud_overlay.set_interact_prompt("")
+	if pause_menu != null:
+		pause_menu.open_menu()
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _resume_gameplay() -> void:
+	_is_paused = false
+	get_tree().paused = false
+	if pause_menu != null:
+		pause_menu.close_menu()
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func trigger_ending() -> void:
+	_in_gameplay = false
+	if hud_overlay != null:
+		hud_overlay.set_interact_prompt("")
+		hud_overlay.fade_to(Color(1.0, 0.88, 0.72, 1.0), 1.6)
+	var gs: Node = get_node_or_null("/root/GameState")
+	var unlocked: int = int(gs.get_unlocked_constellation_count()) if gs != null else 0
+	await get_tree().create_timer(1.6).timeout
+	if credits_screen != null:
+		credits_screen.show_credits(unlocked, 7)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_dev_region_warp(region_index: int) -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs != null:
+		gs.set_current_region(region_index, false)
+	var tod: Node = get_node_or_null("/root/TimeOfDayManager")
+	if tod != null and tod.has_method("set_region_anchor"):
+		tod.anchor_enabled = true
+		tod.set_region_anchor(region_index)

@@ -1,0 +1,55 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/interactables/hamlet_bell.gd" id="1_bell"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_bell"]
+radius = 3.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_color = Color(0.16, 0.13, 0.10, 1)
+roughness = 0.90
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_iron"]
+albedo_color = Color(0.14, 0.15, 0.16, 1)
+metallic = 0.65
+roughness = 0.58
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.18, 2.8, 0.18)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_bell"]
+top_radius = 0.16
+bottom_radius = 0.34
+height = 0.48
+
+[node name="HamletBell" type="Area3D" groups=["interactable"]]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_bell")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("SphereShape3D_bell")
+
+[node name="LeftPost" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 1.4, 0)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("BoxMesh_post")
+
+[node name="RightPost" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 1.4, 0)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("BoxMesh_post")
+
+[node name="Crossbeam" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, 0.64, 0, -1, 0, 0, 0, 0, 1, 0, 2.75, 0)
+material_override = SubResource("StandardMaterial3D_wood")
+mesh = SubResource("BoxMesh_post")
+
+[node name="BellPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.66, 0)
+
+[node name="BellMesh" type="MeshInstance3D" parent="BellPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.34, 0)
+material_override = SubResource("StandardMaterial3D_iron")
+mesh = SubResource("CylinderMesh_bell")

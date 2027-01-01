@@ -1,8 +1,14 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Shader" path="res://shaders/starry_sky.gdshader" id="2_sky"]
 [ext_resource type="PackedScene" path="res://scenes/player/traveler.tscn" id="3_traveler"]
+[ext_resource type="PackedScene" path="res://scenes/guide/raven_guide.tscn" id="4_raven"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_overlay.tscn" id="5_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/title_screen.tscn" id="6_title"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="7_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/credits_screen.tscn" id="8_credits"]
+[ext_resource type="PackedScene" path="res://scenes/ui/dev_overlay.tscn" id="9_dev"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky")
@@ -65,3 +71,16 @@ shadow_enabled = true
 
 [node name="Traveler" parent="." instance=ExtResource("3_traveler")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="RavenGuide" parent="." instance=ExtResource("4_raven")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -14)
+
+[node name="HudOverlay" parent="." instance=ExtResource("5_hud")]
+
+[node name="TitleScreen" parent="." instance=ExtResource("6_title")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("7_pause")]
+
+[node name="CreditsScreen" parent="." instance=ExtResource("8_credits")]
+
+[node name="DevOverlay" parent="." instance=ExtResource("9_dev")]
