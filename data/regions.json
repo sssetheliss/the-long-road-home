@@ -10,7 +10,7 @@
       "display_name": "The Awakening Barrow",
       "scene_path": "res://scenes/regions/region_01_barrow.tscn",
       "length_m": 720.0,
-      "target_time_of_day": 0.26,
+      "target_time_of_day": 0.16,
       "constellation_id": 1,
       "constellation_name": "The Wanderer",
       "fog_density": 0.014,

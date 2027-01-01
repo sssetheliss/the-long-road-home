@@ -9,7 +9,7 @@ signal stargaze_focus_changed(focus: float)
 @export var stargaze_pitch_deg: float = 48.0
 @export var stargaze_fov_bonus: float = 8.0
 @export var min_pitch_deg: float = -52.0
-@export var max_pitch_deg: float = 65.0
+@export var max_pitch_deg: float = 78.0
 @export var blend_speed: float = 4.0
 @export var gamepad_look_speed: float = 1.8
 @export var gamepad_deadzone: float = 0.18
@@ -150,11 +150,15 @@ func _apply_transform_and_optics(alpha: float) -> void:
 		target_fov = float(top["fov"])
 		pitch_bias = float(top["pitch_bias_deg"])
 
-	var desired_pitch: float = lerpf(clampf(pitch_deg + pitch_bias, min_pitch_deg, max_pitch_deg), stargaze_pitch_deg, stargaze_focus)
+	var stargaze_pitch: float = clampf(stargaze_pitch_deg + pitch_deg * 0.35, 22.0, 80.0)
+	var desired_pitch: float = lerpf(clampf(pitch_deg + pitch_bias, min_pitch_deg, max_pitch_deg), stargaze_pitch, stargaze_focus)
 	var desired_fov: float = target_fov + stargaze_fov_bonus * stargaze_focus
-	var desired_height: float = lerpf(target_height, maxf(base_height - 0.35, 0.9), stargaze_focus)
-	var desired_distance: float = lerpf(target_distance, maxf(base_distance - 0.9, 2.2), stargaze_focus)
+	# Lift pivot cleanly above & slightly aside from Traveler's hood (~1.75m top) so cloak never occludes the sky
+	var desired_height: float = lerpf(target_height, 2.10, stargaze_focus)
+	var desired_x: float = lerpf(0.0, 0.42, stargaze_focus)
+	var desired_distance: float = lerpf(target_distance, 0.35, stargaze_focus)
 
+	position.x = lerpf(position.x, desired_x, alpha)
 	position.y = lerpf(position.y, desired_height, alpha)
 	rotation.y = yaw_rad
 	rotation.x = lerpf(rotation.x, deg_to_rad(desired_pitch), alpha)

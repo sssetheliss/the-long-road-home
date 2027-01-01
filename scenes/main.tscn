@@ -13,7 +13,7 @@
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky")
-shader_parameter/u_time_of_day = 0.26
+shader_parameter/u_time_of_day = 0.15
 shader_parameter/u_constellation_mask = 0
 shader_parameter/u_stargaze_focus = 0.0
 shader_parameter/u_star_rotation = 0.0
@@ -43,10 +43,12 @@ glow_hdr_threshold = 0.9
 fog_enabled = true
 fog_light_color = Color(0.24, 0.28, 0.32, 1)
 fog_density = 0.014
+fog_sky_affect = 0.0
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.012
 volumetric_fog_albedo = Color(0.24, 0.28, 0.32, 1)
 volumetric_fog_length = 140.0
+volumetric_fog_sky_affect = 0.0
 adjustment_enabled = true
 adjustment_brightness = 1.0
 

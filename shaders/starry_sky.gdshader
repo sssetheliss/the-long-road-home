@@ -1,6 +1,6 @@
 shader_type sky;
 
-uniform float u_time_of_day : hint_range(0.0, 1.0) = 0.26;
+uniform float u_time_of_day : hint_range(0.0, 1.0) = 0.15;
 uniform int u_constellation_mask = 0;
 uniform float u_stargaze_focus : hint_range(0.0, 1.0) = 0.0;
 uniform float u_star_rotation : hint_range(0.0, 6.283185) = 0.0;
@@ -83,17 +83,17 @@ vec3 star_layer(vec3 dir, float scale, float density_threshold, float brightness
 	if (rnd.x < density_threshold) {
 		return vec3(0.0);
 	}
-	vec3 offset = (rnd - 0.5) * 0.72;
+	vec3 offset = (rnd - 0.5) * 0.65;
 	vec3 star_pos = normalize(cell + 0.5 + offset);
 	float ang = length(dir - star_pos) * scale;
-	float size = mix(0.08, 0.22, fract(rnd.y * 17.3));
+	float size = mix(0.075, 0.17, fract(rnd.y * 17.3));
 	float core = smoothstep(size, 0.0, ang);
-	float halo = smoothstep(size * 2.8, 0.0, ang) * 0.28;
-	float twinkle = 0.78 + 0.22 * sin(TIME * twinkle_speed + rnd.z * 43.17);
+	float halo = smoothstep(size * 3.0, 0.0, ang) * 0.38;
+	float twinkle = 0.80 + 0.20 * sin(TIME * twinkle_speed + rnd.z * 43.17);
 	float temp = fract(rnd.z * 11.7);
-	vec3 tint = mix(vec3(0.76, 0.85, 1.0), vec3(1.0, 0.93, 0.82), temp);
-	float mag = pow(fract(rnd.y * 31.1), 2.2);
-	return tint * (core + halo) * (0.45 + 1.35 * mag) * twinkle * brightness;
+	vec3 tint = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.94, 0.84), temp);
+	float mag = pow(fract(rnd.y * 31.1), 1.8);
+	return tint * (core + halo) * (0.65 + 1.55 * mag) * twinkle * brightness;
 }
 
 float angular_dist_to_segment(vec3 p, vec3 a, vec3 b) {
@@ -239,28 +239,28 @@ void sky() {
 	if (up > -0.05) {
 		vec3 pole_axis = normalize(vec3(0.28, 0.88, -0.38));
 		vec3 cel_dir = normalize(rotate_axis(dir, pole_axis, u_star_rotation));
-		float horizon_fade = smoothstep(-0.02, 0.20, up);
-		float stargaze_boost = mix(1.0, 1.85, u_stargaze_focus);
-		float star_visibility = clamp(night * 1.05 + twilight * 0.25 + u_stargaze_focus * 0.20 * night, 0.0, 1.35) * horizon_fade;
+		float horizon_fade = smoothstep(-0.02, 0.14, up);
+		float stargaze_boost = mix(1.0, 2.0, u_stargaze_focus);
+		float star_visibility = clamp(night * 1.15 + twilight * 0.48 + u_stargaze_focus * 0.30 * night, 0.0, 1.65) * horizon_fade;
 
 		// Tilted Milky Way band with dark dust rift
 		vec3 mw_normal = normalize(vec3(0.62, 0.36, 0.70));
 		float mw_dist = abs(dot(cel_dir, mw_normal));
-		float mw_band = exp(-mw_dist * mw_dist * 18.0);
+		float mw_band = exp(-mw_dist * mw_dist * 14.0);
 		float mw_noise = fbm3d(cel_dir * 6.5);
 		float mw_rift = smoothstep(0.42, 0.72, fbm3d(cel_dir * 11.0 + vec3(4.1, -2.3, 1.5)));
-		vec3 mw_col = mix(vec3(0.11, 0.15, 0.25), vec3(0.28, 0.34, 0.48), mw_noise);
-		float mw_intensity = mw_band * (0.35 + 0.85 * mw_noise) * (1.0 - mw_rift * 0.52) * stargaze_boost;
-		col += mw_col * mw_intensity * star_visibility * 0.92;
+		vec3 mw_col = mix(vec3(0.14, 0.20, 0.34), vec3(0.38, 0.48, 0.68), mw_noise);
+		float mw_intensity = mw_band * (0.45 + 0.95 * mw_noise) * (1.0 - mw_rift * 0.48) * stargaze_boost;
+		col += mw_col * mw_intensity * star_visibility * 1.75;
 
-		// Multi-layer starfield
-		float star_gain = star_visibility * mix(1.0, 1.45, u_stargaze_focus);
-		col += star_layer(cel_dir, 46.0, 0.935, 1.15 * star_gain, 1.6);
-		col += star_layer(cel_dir, 92.0, 0.920, 0.80 * star_gain, 2.3);
-		col += star_layer(cel_dir, 148.0, 0.910, 0.48 * (1.0 + mw_band * 1.8) * star_gain, 3.1);
+		// Multi-layer starfield (sized cleanly for 1080p/1440p visibility + subtle AgX bloom)
+		float star_gain = star_visibility * mix(1.0, 1.55, u_stargaze_focus);
+		col += star_layer(cel_dir, 26.0, 0.88, 3.0 * star_gain, 1.5);
+		col += star_layer(cel_dir, 52.0, 0.84, 2.1 * star_gain, 2.2);
+		col += star_layer(cel_dir, 84.0, 0.80, 1.35 * (1.0 + mw_band * 1.8) * star_gain, 3.0);
 
 		// Unlockable constellations
-		float c_vis = mix(0.68, 1.65, u_stargaze_focus) * clamp(night + twilight * 0.35, 0.0, 1.0) * horizon_fade;
+		float c_vis = mix(0.85, 1.95, u_stargaze_focus) * clamp(night + twilight * 0.45, 0.0, 1.0) * horizon_fade;
 		col += eval_constellations(cel_dir, c_vis);
 	}
 

@@ -8,12 +8,12 @@ const MAX_DELTA: float = 0.1
 const ANCHOR_PULL_RATE: float = 0.014
 
 var cycle_duration_seconds: float = DEFAULT_CYCLE_DURATION
-var time_of_day: float = 0.26
+var time_of_day: float = 0.15
 var time_scale: float = 1.0
 var stargaze_focus: float = 0.0
 var active_region_index: int = 0
 var anchor_enabled: bool = true
-var anchor_target_time: float = 0.26
+var anchor_target_time: float = 0.16
 var current_phase: String = "dawn"
 
 var _world_env: WorldEnvironment = null
@@ -222,8 +222,10 @@ func _apply_to_bound_environment() -> void:
 	env.ambient_light_energy = float(state["ambient_energy"])
 	env.fog_light_color = state["fog_color"]
 	env.fog_density = float(state["fog_density"])
+	env.fog_sky_affect = 0.0
 	env.volumetric_fog_albedo = state["fog_color"]
 	env.volumetric_fog_density = float(state["volumetric_fog_density"])
+	env.volumetric_fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_brightness = clampf(gamma_brightness, 0.6, 1.8)
 

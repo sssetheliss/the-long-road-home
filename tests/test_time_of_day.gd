@@ -134,6 +134,8 @@ func _test_main_scene_and_shaders() -> void:
 			tod.bind_environment(we, sun, star)
 			_assert_true(we.environment.tonemap_mode == Environment.TONE_MAPPER_AGX, "Environment tonemap_mode is AgX")
 			_assert_true(we.environment.volumetric_fog_enabled, "Volumetric fog enabled")
+			_assert_near(we.environment.fog_sky_affect, 0.0, 0.001, "fog_sky_affect == 0.0 so stars show through fog")
+			_assert_near(we.environment.volumetric_fog_sky_affect, 0.0, 0.001, "volumetric_fog_sky_affect == 0.0")
 			_assert_true(we.environment.ssao_enabled, "SSAO enabled")
 			_assert_true(we.environment.ssil_enabled, "SSIL enabled")
 			_assert_true(we.environment.ssr_enabled, "SSR enabled")

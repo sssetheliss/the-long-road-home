@@ -105,7 +105,8 @@ func _test_look_to_the_stars() -> void:
 	var tr_packed: PackedScene = load("res://scenes/player/traveler.tscn") as PackedScene
 	var traveler: TravelerController = tr_packed.instantiate() as TravelerController
 	var rig: CameraRig = traveler.get_node("CameraPivot") as CameraRig
-	var cam: Camera3D = rig.get_node("SpringArm3D/Camera3D") as Camera3D
+	var arm: SpringArm3D = rig.get_node("SpringArm3D") as SpringArm3D
+	var cam: Camera3D = arm.get_node("Camera3D") as Camera3D
 
 	rig.set_stargaze_override(true)
 	for _i in range(50):
@@ -113,6 +114,8 @@ func _test_look_to_the_stars() -> void:
 
 	_assert_true(rig.stargaze_focus > 0.98, "Stargaze focus ramps near 1.0 (got %.3f)" % rig.stargaze_focus)
 	_assert_true(rad_to_deg(rig.rotation.x) > 40.0, "Stargaze tilts camera pitch skyward (got %.2f deg)" % rad_to_deg(rig.rotation.x))
+	_assert_true(rig.position.y > 1.95, "Stargaze lifts camera cleanly above Traveler hood (got y=%.2f)" % rig.position.y)
+	_assert_true(arm.spring_length < 0.6, "Stargaze shortens spring arm past cloak (got %.2f)" % arm.spring_length)
 	_assert_true(cam.fov > rig.base_fov + 5.0, "Stargaze widens FOV (got %.2f)" % cam.fov)
 
 	rig.set_stargaze_override(false)
