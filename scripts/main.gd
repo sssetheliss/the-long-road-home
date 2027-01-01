@@ -4,6 +4,7 @@ extends Node3D
 @onready var sun_light: DirectionalLight3D = $SunLight
 @onready var star_light: DirectionalLight3D = $StarLight
 @onready var world_root: Node3D = $WorldRoot
+@onready var traveler: TravelerController = $Traveler
 
 
 func _ready() -> void:

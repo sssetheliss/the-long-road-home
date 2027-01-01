@@ -1,0 +1,110 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/traveler_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" path="res://scripts/player/camera_rig.gd" id="2_cam"]
+[ext_resource type="Shader" path="res://shaders/cloak_wind.gdshader" id="3_cloak"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.34
+height = 1.82
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cloak"]
+shader = ExtResource("3_cloak")
+shader_parameter/u_base_color = Color(0.075, 0.082, 0.095, 1)
+shader_parameter/u_roughness = 0.88
+shader_parameter/u_uv_scale = 5.0
+shader_parameter/u_wind_strength = 0.4
+shader_parameter/u_wind_dir = Vector2(0.82, 0.57)
+shader_parameter/u_move_speed = 0.0
+shader_parameter/u_hem_start_y = 1.35
+shader_parameter/u_rim_tint = Color(0.45, 0.58, 0.78, 1)
+shader_parameter/u_rim_strength = 0.24
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tunic"]
+top_radius = 0.22
+bottom_radius = 0.30
+height = 1.30
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cloak"]
+top_radius = 0.26
+bottom_radius = 0.56
+height = 1.42
+radial_segments = 20
+rings = 8
+
+[sub_resource type="SphereMesh" id="SphereMesh_hood"]
+radius = 0.21
+height = 0.38
+radial_segments = 16
+rings = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_headvoid"]
+albedo_color = Color(0.02, 0.02, 0.025, 1)
+roughness = 0.96
+
+[sub_resource type="SphereMesh" id="SphereMesh_headvoid"]
+radius = 0.14
+height = 0.28
+radial_segments = 12
+rings = 8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
+radius = 2.6
+
+[node name="Traveler" type="CharacterBody3D"]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_ctrl")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.91, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="BodyVisual" type="Node3D" parent="."]
+
+[node name="TunicMesh" type="MeshInstance3D" parent="BodyVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
+material_override = SubResource("ShaderMaterial_cloak")
+mesh = SubResource("CylinderMesh_tunic")
+
+[node name="CloakMesh" type="MeshInstance3D" parent="BodyVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0.05)
+material_override = SubResource("ShaderMaterial_cloak")
+mesh = SubResource("CylinderMesh_cloak")
+
+[node name="HoodMesh" type="MeshInstance3D" parent="BodyVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.56, 0.02)
+material_override = SubResource("ShaderMaterial_cloak")
+mesh = SubResource("SphereMesh_hood")
+
+[node name="HeadVoidMesh" type="MeshInstance3D" parent="BodyVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, -0.04)
+material_override = SubResource("StandardMaterial3D_headvoid")
+mesh = SubResource("SphereMesh_headvoid")
+
+[node name="SurfaceRayCast" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+target_position = Vector3(0, -0.75, 0)
+
+[node name="InteractArea" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+collision_layer = 0
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractArea"]
+shape = SubResource("SphereShape3D_interact")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+script = ExtResource("2_cam")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+spring_length = 4.2
+margin = 0.25
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+current = true
+fov = 62.0
+near = 0.1
+far = 600.0

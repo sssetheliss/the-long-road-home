@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Shader" path="res://shaders/starry_sky.gdshader" id="2_sky"]
+[ext_resource type="PackedScene" path="res://scenes/player/traveler.tscn" id="3_traveler"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
 shader = ExtResource("2_sky")
@@ -61,3 +62,6 @@ light_energy = 0.0
 shadow_enabled = true
 
 [node name="WorldRoot" type="Node3D" parent="."]
+
+[node name="Traveler" parent="." instance=ExtResource("3_traveler")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
