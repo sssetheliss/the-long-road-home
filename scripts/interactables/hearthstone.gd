@@ -3,11 +3,42 @@ extends InteractableBase
 
 signal rest_toggled(traveler: Node, resting: bool)
 
+var _is_traveler_resting: bool = false
+var _flicker_t: float = 0.0
+var _ember_light: OmniLight3D = null
+var _bound_traveler: Node = null
+
 
 func _init() -> void:
 	prompt_label = "Rest & Watch the Stars"
 	one_shot = false
 	cooldown_seconds = 0.8
+
+
+func _ready() -> void:
+	super._ready()
+	_ember_light = get_node_or_null("EmberLight") as OmniLight3D
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	_flicker_t += clampf(delta, 0.0, 0.1)
+	if _bound_traveler != null and is_instance_valid(_bound_traveler) and "is_resting" in _bound_traveler:
+		_is_traveler_resting = bool(_bound_traveler.is_resting)
+	if _ember_light != null:
+		var base_e: float = 1.55 if _is_traveler_resting else 0.75
+		var wobble: float = (
+			sin(_flicker_t * 3.7) * 0.10
+			+ sin(_flicker_t * 7.3 + 1.2) * 0.06
+			+ cos(_flicker_t * 11.1 + 0.5) * 0.04
+		)
+		_ember_light.light_energy = maxf(0.25, base_e * (1.0 + wobble))
+
+
+func get_prompt_text() -> String:
+	if _bound_traveler != null and is_instance_valid(_bound_traveler) and "is_resting" in _bound_traveler:
+		_is_traveler_resting = bool(_bound_traveler.is_resting)
+	return "Stand Up" if _is_traveler_resting else "Rest & Watch the Stars"
 
 
 func _on_interact(traveler: Node) -> void:
@@ -22,4 +53,6 @@ func _on_interact(traveler: Node) -> void:
 		seat_pos = marker.global_position
 	if traveler.has_method("set_resting"):
 		traveler.set_resting(next_rest, seat_pos)
+	_bound_traveler = traveler if next_rest else null
+	_is_traveler_resting = next_rest
 	rest_toggled.emit(traveler, next_rest)

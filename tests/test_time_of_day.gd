@@ -127,6 +127,20 @@ func _test_monotonic_progress_and_blended_fog() -> void:
 	_assert_near(f_pre, 0.014, 0.0005, "Fog density before blend zone matches R1")
 	_assert_true(f_mid > f_pre and f_mid < f_post, "Fog density blends smoothly across seam (%.4f < %.4f < %.4f)" % [f_pre, f_mid, f_post])
 	_assert_near(f_post, 0.022, 0.0005, "Fog density after blend zone matches R2")
+	# Resting at a Hearthstone during overcast day smoothly rolls forward into starry night & eases fog
+	var tod_rest: Node = TimeOfDayScript.new()
+	tod_rest.update_traveler_progress(1350.0, 1, true)
+	var day_fog: float = float(tod_rest.compute_lighting_state(tod_rest.time_of_day, {"index": 1, "fog_density": 0.022})["fog_density"])
+	_assert_true(TimeOfDayScript.compute_night_factor(tod_rest.time_of_day) < 0.1, "Starts in overcast day at 1350m")
+	tod_rest.set_resting_at_hearth(true)
+	for _i in range(240): # 12 s
+		tod_rest.advance_time(0.05)
+	var rest_night: float = TimeOfDayScript.compute_night_factor(tod_rest.time_of_day)
+	var rest_fog: float = float(tod_rest.compute_lighting_state(tod_rest.time_of_day, {"index": 1, "fog_density": 0.022})["fog_density"])
+	_assert_true(rest_night >= 0.90, "Resting at Hearthstone rolls into starry night within 12s (got %.3f)" % rest_night)
+	_assert_true(rest_fog < day_fog, "Resting eases fog density slightly for stargazing (%.4f < %.4f)" % [rest_fog, day_fog])
+	tod_rest.free()
+
 	gs.free()
 	tod.free()
 

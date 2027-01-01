@@ -3,12 +3,18 @@ extends InteractableBase
 
 signal cairn_awakened(cairn_id: String, constellation_id: int, poetic_text: String)
 
+const AWAKENED_EMISSION_ENERGY: float = 1.45
+const AWAKENED_LIGHT_ENERGY: float = 0.42
+const AWAKENED_EMISSION_COLOR: Color = Color(0.78, 0.88, 1.0)
+
 @export var cairn_id: String = "cairn_01"
 @export var constellation_id: int = 1
 @export var stargaze_auto_seconds: float = 1.2
 
 var _stargaze_accum: float = 0.0
 var _rune_mesh: MeshInstance3D = null
+var _awaken_light: OmniLight3D = null
+var _unique_mat: StandardMaterial3D = null
 
 
 func _init() -> void:
@@ -20,6 +26,70 @@ func _init() -> void:
 func _ready() -> void:
 	super._ready()
 	_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
+	_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
+	_ensure_unique_material()
+
+	var already_unlocked: bool = false
+	if is_inside_tree():
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null and gs.has_method("is_constellation_unlocked"):
+			already_unlocked = bool(gs.is_constellation_unlocked(constellation_id))
+
+	if already_unlocked:
+		has_been_used = true
+		_apply_awakened_visuals(false)
+	else:
+		_apply_dormant_visuals()
+
+
+func _ensure_unique_material() -> StandardMaterial3D:
+	if _rune_mesh == null:
+		_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
+	if _rune_mesh == null:
+		return null
+	if _unique_mat == null:
+		var base_mat: Material = _rune_mesh.material_override
+		if base_mat is StandardMaterial3D:
+			_unique_mat = (base_mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			_unique_mat.emission_enabled = true
+			_unique_mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			_unique_mat.emission = AWAKENED_EMISSION_COLOR
+			_rune_mesh.material_override = _unique_mat
+	return _unique_mat
+
+
+func _apply_dormant_visuals() -> void:
+	var mat: StandardMaterial3D = _ensure_unique_material()
+	if mat != null:
+		mat.emission_enabled = true
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		mat.emission = AWAKENED_EMISSION_COLOR
+		mat.emission_energy_multiplier = 0.0
+	if _awaken_light == null:
+		_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
+	if _awaken_light != null:
+		_awaken_light.light_energy = 0.0
+
+
+func _apply_awakened_visuals(animate: bool) -> void:
+	var mat: StandardMaterial3D = _ensure_unique_material()
+	if _awaken_light == null:
+		_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
+
+	if mat != null:
+		mat.emission_enabled = true
+		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		mat.emission = AWAKENED_EMISSION_COLOR
+		if animate and is_inside_tree():
+			var tw: Tween = create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(mat, "emission_energy_multiplier", AWAKENED_EMISSION_ENERGY, 1.1)
+			if _awaken_light != null:
+				tw.tween_property(_awaken_light, "light_energy", AWAKENED_LIGHT_ENERGY, 1.1)
+			return
+		mat.emission_energy_multiplier = AWAKENED_EMISSION_ENERGY
+	if _awaken_light != null:
+		_awaken_light.light_energy = AWAKENED_LIGHT_ENERGY
 
 
 func tick_stargaze_proximity(focus: float, delta: float, traveler: Node = null, game_state_override: Node = null) -> bool:
@@ -63,13 +133,7 @@ func _perform_awaken(_traveler: Node, game_state_override: Node) -> void:
 		if is_inside_tree() and gs.has_method("save_to_path") and game_state_override == null:
 			gs.save_to_path()
 
-	if _rune_mesh == null:
-		_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
-	if _rune_mesh != null and _rune_mesh.material_override is StandardMaterial3D:
-		var mat: StandardMaterial3D = _rune_mesh.material_override as StandardMaterial3D
-		mat.emission_enabled = true
-		mat.emission = Color(0.72, 0.82, 0.96)
-		mat.emission_energy_multiplier = 0.42
+	_apply_awakened_visuals(true)
 
 	if is_inside_tree():
 		if not poetic_text.is_empty():

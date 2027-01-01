@@ -105,6 +105,21 @@ func _test_interactables() -> void:
 	_assert_true(not cairn.can_interact(), "WaystoneCairn is one-shot")
 	cairn.free()
 
+	# Verify per-instance material isolation and EMISSION_OP_MULTIPLY across two cairns
+	var cairn_a: WaystoneCairn = (load("res://scenes/interactables/waystone_cairn.tscn") as PackedScene).instantiate() as WaystoneCairn
+	var cairn_b: WaystoneCairn = (load("res://scenes/interactables/waystone_cairn.tscn") as PackedScene).instantiate() as WaystoneCairn
+	cairn_a.cairn_id = "cairn_01"; cairn_a.constellation_id = 1
+	cairn_b.cairn_id = "cairn_02"; cairn_b.constellation_id = 2
+	var mat_a: StandardMaterial3D = cairn_a._ensure_unique_material()
+	var mat_b: StandardMaterial3D = cairn_b._ensure_unique_material()
+	_assert_true(mat_a != mat_b, "Two WaystoneCairns have distinct material instances")
+	_assert_eq(mat_a.emission_operator, BaseMaterial3D.EMISSION_OP_MULTIPLY, "Runestone uses EMISSION_OP_MULTIPLY")
+	cairn_a.awaken(null, gs)
+	_assert_true(mat_a.emission_energy_multiplier > 1.0, "Awakened cairn A glows on carved runes")
+	_assert_true(mat_b.emission_energy_multiplier < 0.001, "Unawakened cairn B stays dormant (zero glow leak)")
+	cairn_a.free()
+	cairn_b.free()
+
 	# HamletBell
 	var bell: HamletBell = (load("res://scenes/interactables/hamlet_bell.tscn") as PackedScene).instantiate() as HamletBell
 	_assert_true(bell.is_in_group("interactable"), "HamletBell in interactable group")
@@ -122,13 +137,19 @@ func _test_interactables() -> void:
 	var hearth: Hearthstone = (load("res://scenes/interactables/hearthstone.tscn") as PackedScene).instantiate() as Hearthstone
 	var traveler: TravelerController = (load("res://scenes/player/traveler.tscn") as PackedScene).instantiate() as TravelerController
 	_assert_true(hearth.is_in_group("interactable"), "Hearthstone in interactable group")
+	_assert_true(hearth.get_node_or_null("StoneRingMesh") != null, "Hearthstone has StoneRingMesh")
+	_assert_true(hearth.get_node_or_null("CharredLogsMesh") != null, "Hearthstone has CharredLogsMesh")
+	_assert_true(hearth.get_node_or_null("EmberLight") is OmniLight3D, "Hearthstone has EmberLight")
+	_assert_eq(hearth.get_prompt_text(), "Rest & Watch the Stars", "Hearthstone idle prompt")
 	_assert_true(hearth.interact(traveler), "Hearthstone first interact sits traveler")
 	_assert_true(traveler.is_resting, "Traveler is now resting")
+	_assert_eq(hearth.get_prompt_text(), "Stand Up", "Hearthstone resting prompt switches to Stand Up")
 	hearth.step_cooldown(0.1)
 	for _i in range(10):
 		hearth.step_cooldown(0.1)
 	_assert_true(hearth.interact(traveler), "Hearthstone second interact stands traveler")
 	_assert_true(not traveler.is_resting, "Traveler stood up from rest")
+	_assert_eq(hearth.get_prompt_text(), "Rest & Watch the Stars", "Hearthstone prompt restores after standing")
 	traveler.free()
 	hearth.free()
 

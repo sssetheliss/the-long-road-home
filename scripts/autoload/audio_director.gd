@@ -50,6 +50,7 @@ var _amb_active_is_a: bool = true
 var _drone_player: AudioStreamPlayer = null
 var _motif_player: AudioStreamPlayer = null
 var _stargaze_player: AudioStreamPlayer = null
+var _oneshot_music_player: AudioStreamPlayer = null
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
 var _step_toggle: int = 0
@@ -76,12 +77,12 @@ func _ready() -> void:
 	else:
 		set_region(0)
 
-	_start_loop(_drone_player, DRONE_PATH, -12.0)
+	_start_loop(_drone_player, DRONE_PATH, -19.0)
 	_start_loop(_stargaze_player, STARLIGHT_PATH, -48.0)
 
 
 func _exit_tree() -> void:
-	for p in [_amb_a, _amb_b, _drone_player, _motif_player, _stargaze_player]:
+	for p in [_amb_a, _amb_b, _drone_player, _motif_player, _stargaze_player, _oneshot_music_player]:
 		if p != null:
 			p.stop()
 			p.stream = null
@@ -97,6 +98,7 @@ func _create_players() -> void:
 	_drone_player = _make_player("DronePlayer", "Music")
 	_motif_player = _make_player("MotifPlayer", "Music")
 	_stargaze_player = _make_player("StargazePlayer", "Music")
+	_oneshot_music_player = _make_player("OneshotMusicPlayer", "Music")
 	for i in range(SFX_POOL_SIZE):
 		_sfx_pool.append(_make_player("SFX_%d" % i, "SFX"))
 
@@ -119,7 +121,7 @@ static func compute_stargaze_mix(focus: float) -> Dictionary:
 	var f: float = clampf(focus, 0.0, 1.0)
 	return {
 		"wind_duck_db": lerpf(-10.0, -15.5, f),
-		"shimmer_db": lerpf(-48.0, -9.0, f),
+		"shimmer_db": lerpf(-48.0, -8.5, f),
 	}
 
 
@@ -161,8 +163,9 @@ func set_region(region_index: int) -> void:
 			else:
 				incoming.volume_db = float(mix["wind_duck_db"])
 	if _motif_player != null and not motif_path.is_empty():
-		var should_loop: bool = (current_region_index == 2 or current_region_index == 4 or current_region_index == 5)
-		_play_music_player(_motif_player, motif_path, -14.0, should_loop)
+		# Loop regional melodic folk music continuously everywhere except the R7 ending resolution
+		var should_loop: bool = (current_region_index != 6)
+		_play_music_player(_motif_player, motif_path, -8.5, should_loop)
 
 
 func set_stargaze_focus(focus: float) -> void:
@@ -240,9 +243,10 @@ func _play_music_player(player: AudioStreamPlayer, path: String, vol_db: float, 
 
 
 func _play_music_oneshot(path: String, vol_db: float) -> bool:
-	if _motif_player == null:
+	# Dedicated oneshot player ensures cairn chimes NEVER kill or interrupt active regional music!
+	if _oneshot_music_player == null:
 		return _load_stream_safe(path) != null
-	return _play_music_player(_motif_player, path, vol_db, false)
+	return _play_music_player(_oneshot_music_player, path, vol_db, false)
 
 
 func _play_sfx_path(path: String, vol_db: float, pitch_scale: float) -> bool:

@@ -8,6 +8,10 @@ const LATERAL_OFFSETS: Array[float] = [2.5, 5.2, 11.5, 22.0, 38.0, 62.0]
 const DEAD_PINE_PATH: String = "res://assets_cc0/meshes/dead_pine.obj"
 const BOULDER_PATH: String = "res://assets_cc0/meshes/boulder_granite.obj"
 const PERCH_POST_PATH: String = "res://assets_cc0/meshes/raven_perch_post.obj"
+const RUIN_WALL_PATH: String = "res://assets_cc0/meshes/ruin_wall_broken.obj"
+const RUIN_PILLAR_PATH: String = "res://assets_cc0/meshes/ruin_pillar_broken.obj"
+const RUIN_ARCH_PATH: String = "res://assets_cc0/meshes/ruin_arch_collapsed.obj"
+const ROCK_CLUSTER_PATH: String = "res://assets_cc0/meshes/rock_cluster.obj"
 
 
 static func build_region_geometry(region: RegionRoot) -> Node3D:
@@ -266,10 +270,40 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	var roof_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("roof_slate")
 
 	var boulder_mesh: Mesh = _load_mesh_or_fallback(BOULDER_PATH, _make_box_mesh(Vector3(1.2, 0.9, 1.1)))
+	var rock_cluster_mesh: Mesh = _load_mesh_or_fallback(ROCK_CLUSTER_PATH, boulder_mesh)
 	var pine_mesh: Mesh = _load_mesh_or_fallback(DEAD_PINE_PATH, _make_trunk_mesh(11.0, 0.24))
+	var ruin_wall_mesh: Mesh = _load_mesh_or_fallback(RUIN_WALL_PATH, _make_box_mesh(Vector3(4.2, 2.0, 0.7)))
+	var ruin_pillar_mesh: Mesh = _load_mesh_or_fallback(RUIN_PILLAR_PATH, _make_box_mesh(Vector3(0.9, 3.2, 0.9)))
+	var ruin_arch_mesh: Mesh = _load_mesh_or_fallback(RUIN_ARCH_PATH, _make_box_mesh(Vector3(3.8, 3.0, 1.0)))
 
 	# Organic faceted granite boulders along the road shoulders
-	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 48, 4.4, 15.5, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region)
+	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 115, 3.8, 19.0, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region)
+
+	if region.biome_type != "causeway":
+		# Low half-buried weathered granite verge stones delineating the northern road edge
+		_scatter_multimesh(root, "RoadsideVergeStones", curve, total_len, 75, 2.75, 3.6, rng, boulder_mesh, rock_mat, Vector3(0.45, 0.20, 0.45), Vector3(0.95, 0.42, 0.95), region)
+		# Dense multi-boulder granite glacial outcrops across off-path hillsides
+		_scatter_multimesh(root, "HillsideRockOutcrops", curve, total_len, 135, 11.0, 54.0, rng, rock_cluster_mesh, rock_mat, Vector3(0.75, 0.72, 0.75), Vector3(2.1, 1.95, 2.1), region)
+
+		var wall_count: int = 24
+		var pillar_count: int = 18
+		var arch_count: int = 7
+		match region.biome_type:
+			"barrow":
+				wall_count = 20; pillar_count = 16; arch_count = 6
+			"pines":
+				wall_count = 22; pillar_count = 14; arch_count = 5
+			"stones":
+				wall_count = 34; pillar_count = 24; arch_count = 10
+			"hamlet":
+				wall_count = 28; pillar_count = 18; arch_count = 8
+			"ridge":
+				wall_count = 26; pillar_count = 20; arch_count = 7
+			"threshold":
+				wall_count = 18; pillar_count = 14; arch_count = 5
+		_scatter_multimesh(root, "OffPathRuinWalls", curve, total_len, wall_count, 10.0, 44.0, rng, ruin_wall_mesh, rock_mat, Vector3(0.85, 0.85, 0.85), Vector3(1.35, 1.25, 1.25), region)
+		_scatter_multimesh(root, "OffPathRuinPillars", curve, total_len, pillar_count, 10.5, 46.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.85, 0.8, 0.85), Vector3(1.3, 1.35, 1.3), region)
+		_scatter_multimesh(root, "OffPathRuinArches", curve, total_len, arch_count, 12.0, 42.0, rng, ruin_arch_mesh, rock_mat, Vector3(0.9, 0.9, 0.9), Vector3(1.25, 1.22, 1.22), region)
 
 	match region.biome_type:
 		"barrow":
@@ -334,7 +368,8 @@ static func _scatter_multimesh(
 		var basis: Basis = Basis().rotated(Vector3.UP, rng.randf_range(0.0, TAU)).rotated(Vector3.RIGHT, rng.randf_range(-0.07, 0.07)).scaled(Vector3(sx, sy, sz))
 		var ground_y: float = p.y
 		if not is_causeway:
-			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, is_ridge) - 0.15
+			var sink_offset: float = 0.30 if off >= 10.0 else 0.15
+			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, is_ridge) - sink_offset
 		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, ground_y, p.z)))
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = node_name
@@ -395,17 +430,20 @@ static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Ma
 
 
 static func _add_puddles(root: Node3D, curve: Curve3D, total_len: float, count: int, rng: RandomNumberGenerator) -> void:
-	var water_mat: ShaderMaterial = PbrMaterialLibrary.get_water_material()
+	var puddle_mat: ShaderMaterial = PbrMaterialLibrary.get_puddle_material()
 	for i in range(count):
 		var d: float = total_len * (float(i + 1) / float(count + 1))
 		var fr: Dictionary = _sample_frame(curve, d, total_len)
 		var puddle: MeshInstance3D = MeshInstance3D.new()
 		puddle.name = "Puddle_%d" % i
 		var qm: PlaneMesh = PlaneMesh.new()
-		qm.size = Vector2(rng.randf_range(2.6, 4.2), rng.randf_range(3.5, 6.2))
+		var pw: float = rng.randf_range(2.2, 3.8)
+		var pl: float = rng.randf_range(2.4, 4.0)
+		qm.size = Vector2(pw, pl)
 		puddle.mesh = qm
-		puddle.position = (fr["pos"] as Vector3) + Vector3(rng.randf_range(-0.6, 0.6), 0.03, 0.0)
-		puddle.material_override = water_mat
+		puddle.position = (fr["pos"] as Vector3) + Vector3(rng.randf_range(-0.65, 0.65), 0.015, 0.0)
+		puddle.rotation.y = rng.randf_range(0.0, TAU)
+		puddle.material_override = puddle_mat
 		root.add_child(puddle)
 
 		var p_area: StaticBody3D = StaticBody3D.new()
@@ -414,7 +452,7 @@ static func _add_puddles(root: Node3D, curve: Curve3D, total_len: float, count: 
 		p_area.collision_layer = 1
 		var cs: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new()
-		box.size = Vector3(qm.size.x, 0.04, qm.size.y)
+		box.size = Vector3(pw * 0.72, 0.04, pl * 0.72)
 		cs.shape = box
 		p_area.add_child(cs)
 		puddle.add_child(p_area)

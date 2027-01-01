@@ -8,7 +8,6 @@ Encodes seamless looping stereo .ogg stems (via ffmpeg + libvorbis) and crisp .w
 from __future__ import annotations
 
 import math
-import os
 import subprocess
 import tempfile
 import wave
@@ -22,6 +21,14 @@ ROOT = Path(__file__).resolve().parent.parent
 AMB_DIR = ROOT / "audio" / "ambience"
 MUS_DIR = ROOT / "audio" / "music"
 SFX_DIR = ROOT / "audio" / "sfx"
+
+# Standard pitch table (A4 = 440 Hz, D Dorian / D Aeolian Nordic palettes)
+NOTE_FREQ: dict[str, float] = {
+    "D2": 73.42, "E2": 82.41, "F2": 87.31, "G2": 98.00, "A2": 110.00, "Bb2": 116.54, "B2": 123.47, "C3": 130.81,
+    "D3": 146.83, "E3": 164.81, "F3": 174.61, "G3": 196.00, "A3": 220.00, "Bb3": 233.08, "B3": 246.94, "C4": 261.63,
+    "D4": 293.66, "E4": 329.63, "F4": 349.23, "F#4": 369.99, "G4": 392.00, "A4": 440.00, "Bb4": 466.16, "B4": 493.88, "C5": 523.25,
+    "D5": 587.33, "E5": 659.25, "F5": 698.46, "G5": 783.99, "A5": 880.00,
+}
 
 
 def ensure_dirs() -> None:
@@ -74,7 +81,7 @@ def encode_ogg(path: Path, data: np.ndarray, bitrate: str = "128k") -> None:
             tmp_path.unlink()
 
 
-def seamless_loop(audio: np.ndarray, crossfade_sec: float = 2.0) -> np.ndarray:
+def seamless_loop(audio: np.ndarray, crossfade_sec: float = 2.5) -> np.ndarray:
     fade_n = int(crossfade_sec * SR)
     out = audio[:-fade_n].copy()
     t = np.linspace(0.0, 1.0, fade_n, dtype=np.float32)[:, None]
@@ -96,18 +103,12 @@ def butter_lp(audio: np.ndarray, cutoff: float, order: int = 2) -> np.ndarray:
     return signal.sosfilt(sos, audio, axis=0)
 
 
-def butter_hp(audio: np.ndarray, cutoff: float, order: int = 2) -> np.ndarray:
-    nyq = 0.5 * SR
-    sos = signal.butter(order, max(cutoff / nyq, 1e-4), btype="high", output="sos")
-    return signal.sosfilt(sos, audio, axis=0)
-
-
-def stereo_reverb(audio: np.ndarray, wet: float = 0.35, decay: float = 0.58) -> np.ndarray:
+def stereo_reverb(audio: np.ndarray, wet: float = 0.42, decay: float = 0.64) -> np.ndarray:
     if audio.ndim == 1:
         audio = np.stack([audio, audio], axis=1)
     out = audio.copy()
-    taps_l = [(0.071, 0.42), (0.143, 0.34), (0.289, 0.25), (0.517, 0.19), (0.873, 0.13), (1.39, 0.08)]
-    taps_r = [(0.083, 0.42), (0.171, 0.34), (0.337, 0.25), (0.601, 0.19), (0.941, 0.13), (1.51, 0.08)]
+    taps_l = [(0.067, 0.44), (0.137, 0.35), (0.271, 0.27), (0.487, 0.20), (0.811, 0.14), (1.31, 0.09)]
+    taps_r = [(0.079, 0.44), (0.159, 0.35), (0.313, 0.27), (0.541, 0.20), (0.887, 0.14), (1.43, 0.09)]
     rev = np.zeros_like(audio)
     for delay_s, gain in taps_l:
         d = int(delay_s * SR)
@@ -117,9 +118,28 @@ def stereo_reverb(audio: np.ndarray, wet: float = 0.35, decay: float = 0.58) -> 
         d = int(delay_s * SR)
         if d < len(audio):
             rev[d:, 1] += audio[:-d, 1] * gain * decay
-    rev = butter_lp(rev, 3600.0, order=2)
-    return out * (1.0 - wet * 0.4) + rev * wet
+    rev = butter_lp(rev, 3800.0, order=2)
+    return out * (1.0 - wet * 0.38) + rev * wet
 
+
+def mix_at(buf: np.ndarray, seg: np.ndarray, start_s: float, pan: float = 0.5, gain: float = 1.0) -> None:
+    """Mix mono or stereo segment into stereo buffer with equal-power panning."""
+    s_idx = int(start_s * SR)
+    if s_idx >= len(buf) or s_idx < 0:
+        return
+    e_idx = min(s_idx + len(seg), len(buf))
+    length = e_idx - s_idx
+    if seg.ndim == 1:
+        p = max(0.0, min(1.0, pan))
+        gl = math.cos(p * math.pi * 0.5) * gain
+        gr = math.sin(p * math.pi * 0.5) * gain
+        buf[s_idx:e_idx, 0] += seg[:length] * gl
+        buf[s_idx:e_idx, 1] += seg[:length] * gr
+    else:
+        buf[s_idx:e_idx] += seg[:length] * gain
+
+
+# ── Ambience beds ────────────────────────────────────────────────────────────
 
 def make_wind_bed(
     rng: np.random.Generator,
@@ -151,10 +171,8 @@ def make_wind_bed(
 
 def generate_ambience(rng: np.random.Generator) -> None:
     print("Generating ambience beds...")
-    # 1. Moor wind (Regions 1 & 3)
     encode_ogg(AMB_DIR / "wind_moor.ogg", make_wind_bed(rng, 16.0, 140.0, 620.0, 0.14), "112k")
 
-    # 2. Pines wind + subtle dry wood creaks (Region 2)
     def pine_creaks(t: np.ndarray, r: np.random.Generator) -> np.ndarray:
         out = np.zeros((len(t), 2), dtype=np.float32)
         for center in (3.1, 8.8, 13.7):
@@ -168,7 +186,6 @@ def generate_ambience(rng: np.random.Generator) -> None:
 
     encode_ogg(AMB_DIR / "wind_pines.ogg", make_wind_bed(rng, 16.0, 260.0, 1650.0, 0.19, pine_creaks), "112k")
 
-    # 3. Hamlet draft (eerie faint eave whistle, Region 4)
     def hamlet_whistle(t: np.ndarray, _r: np.random.Generator) -> np.ndarray:
         env = (0.5 + 0.5 * np.sin(2.0 * math.pi * 0.11 * t - 0.5)) ** 3
         f = 415.0 + 18.0 * np.sin(2.0 * math.pi * 0.27 * t)
@@ -177,148 +194,301 @@ def generate_ambience(rng: np.random.Generator) -> None:
 
     encode_ogg(AMB_DIR / "wind_hamlet.ogg", make_wind_bed(rng, 16.0, 180.0, 820.0, 0.12, hamlet_whistle), "112k")
 
-    # 4. Mire night air + soft lapping water (Region 5)
     def mire_laps(t: np.ndarray, r: np.random.Generator) -> np.ndarray:
         n = butter_band(r.standard_normal((len(t), 2)).astype(np.float32), 240.0, 1100.0, order=2)
         env = np.clip(np.sin(2.0 * math.pi * 0.31 * t) * 0.5 + 0.35, 0.0, 1.0) ** 2.4
         return n * env[:, None] * 0.28
 
     encode_ogg(AMB_DIR / "wind_mire.ogg", make_wind_bed(rng, 16.0, 110.0, 440.0, 0.09, mire_laps), "112k")
-
-    # 5. High Ridge gusts (Region 6)
     encode_ogg(AMB_DIR / "wind_ridge.ogg", make_wind_bed(rng, 16.0, 160.0, 2100.0, 0.24), "128k")
-
-    # 6. Pre-dawn hush (Region 7)
     encode_ogg(AMB_DIR / "wind_dawn.ogg", make_wind_bed(rng, 16.0, 120.0, 480.0, 0.08), "96k")
 
 
-def karplus_pluck(rng: np.random.Generator, freq: float, dur: float, damp: float = 0.9965) -> np.ndarray:
-    n_samples = int(dur * SR)
+# ── Expressive Nordic dark-folk instruments ─────────────────────────────────
+
+def plucked_lyre_note(
+    rng: np.random.Generator,
+    freq: float,
+    dur: float,
+    velocity: float = 0.8,
+    damp: float = 0.9968,
+) -> np.ndarray:
+    """Warm Karplus-Strong plucked Nordic lyre / harp with wooden body resonance."""
+    n = int(dur * SR)
     period = max(int(SR / freq), 8)
     buf = rng.uniform(-1.0, 1.0, period).astype(np.float32)
-    buf = signal.lfilter([0.5, 0.5], [1.0], buf).astype(np.float32)
-    out = np.zeros(n_samples, dtype=np.float32)
-    for i in range(n_samples):
-        idx = i % period
-        nxt = (idx + 1) % period
-        out[i] = buf[idx]
-        buf[idx] = damp * 0.5 * (buf[idx] + buf[nxt])
-    # Gentle wooden body warmth & attack smoothing
-    attack = np.minimum(np.arange(n_samples) / (0.008 * SR), 1.0)
-    out = out * attack
-    return butter_lp(out[:, None], 3400.0, order=2)[:, 0]
+    buf = signal.lfilter([0.4, 0.6], [1.0], buf).astype(np.float32)
+    out = np.zeros(n, dtype=np.float32)
+    # Vectorized-style inner loop kept fast via small Python block / float math
+    d_half = damp * 0.5
+    p_m1 = period
+    for i in range(n):
+        idx = i % p_m1
+        nxt = (idx + 1) % p_m1
+        v = buf[idx]
+        out[i] = v
+        buf[idx] = d_half * (v + buf[nxt])
+    t = np.arange(n, dtype=np.float32) / SR
+    attack = np.minimum(t / 0.007, 1.0)
+    tail = np.exp(-t * (0.45 + 0.0005 * freq))
+    out = out * attack * tail * velocity
+    # Warm acoustic body shaping
+    return butter_lp(out[:, None], min(3800.0, freq * 7.5), order=2)[:, 0]
 
 
-def bowed_string(t: np.ndarray, freq: float, rng: np.random.Generator, vibrato_rate: float = 4.2, vibrato_depth: float = 0.0035) -> np.ndarray:
-    vib = 1.0 + vibrato_depth * np.sin(2.0 * math.pi * vibrato_rate * t)
+def bowed_tagelharpa_note(
+    freq: float,
+    dur: float,
+    rng: np.random.Generator,
+    velocity: float = 0.7,
+    vibrato_rate: float = 4.6,
+    vibrato_depth: float = 0.0042,
+    attack_s: float = 0.38,
+    release_s: float = 0.55,
+) -> np.ndarray:
+    """Expressive bowed Nordic tagelharpa/cello phrase note with smooth bow swell."""
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    vib_env = np.clip((t - 0.18) / 0.45, 0.0, 1.0)
+    vib = 1.0 + vibrato_depth * vib_env * np.sin(2.0 * math.pi * vibrato_rate * t)
     phase = 2.0 * math.pi * np.cumsum(freq * vib) / SR
-    sig = (
-        0.58 * np.sin(phase)
-        + 0.28 * np.sin(phase * 2.0 + 0.4)
-        + 0.14 * np.sin(phase * 3.0 + 0.9)
-        + 0.07 * np.sin(phase * 4.0)
-    )
-    rosin = butter_band(rng.standard_normal(len(t)).astype(np.float32)[:, None], freq * 1.8, freq * 6.0, order=2)[:, 0]
-    bow_env = 0.78 + 0.22 * np.sin(2.0 * math.pi * 0.125 * t)
-    return butter_lp(((sig + rosin * 0.08) * bow_env)[:, None], 1600.0, order=2)[:, 0]
 
+    sig = (
+        0.56 * np.sin(phase)
+        + 0.28 * np.sin(phase * 2.0 + 0.3)
+        + 0.13 * np.sin(phase * 3.0 + 0.8)
+        + 0.06 * np.sin(phase * 4.0 + 1.2)
+    )
+    rosin = butter_band(rng.standard_normal(n).astype(np.float32)[:, None], max(120.0, freq * 1.9), min(5200.0, freq * 5.8), order=2)[:, 0]
+    atk = np.sin(np.clip(t / max(attack_s, 0.02), 0.0, 1.0) * math.pi * 0.5)
+    rel = np.sin(np.clip((dur - t) / max(release_s, 0.02), 0.0, 1.0) * math.pi * 0.5)
+    swell = 0.86 + 0.14 * np.sin(2.0 * math.pi * (0.45 / max(dur, 1.0)) * t)
+    raw = (sig + rosin * 0.055) * atk * rel * swell * velocity
+    return butter_lp(raw[:, None], min(1900.0, max(520.0, freq * 5.2)), order=2)[:, 0]
+
+
+def willow_flute_note(
+    freq: float,
+    dur: float,
+    rng: np.random.Generator,
+    velocity: float = 0.65,
+) -> np.ndarray:
+    """Breathy haunting Nordic wooden flute (seljefloyte / low whistle)."""
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    # Gentle pitch scoop into note + delayed lyrical vibrato
+    scoop = 1.0 - 0.012 * np.exp(-t * 14.0)
+    vib_env = np.clip((t - 0.24) / 0.50, 0.0, 1.0)
+    vib = 1.0 + 0.0065 * vib_env * np.sin(2.0 * math.pi * 5.1 * t)
+    phase = 2.0 * math.pi * np.cumsum(freq * scoop * vib) / SR
+
+    tone = (
+        0.74 * np.sin(phase)
+        + 0.16 * np.sin(phase * 2.0 + 0.2)
+        + 0.10 * np.sin(phase * 3.0 + 0.5)
+    )
+    breath = butter_band(rng.standard_normal(n).astype(np.float32)[:, None], max(320.0, freq * 0.9), min(6000.0, freq * 3.8), order=2)[:, 0]
+    chiff = np.exp(-t * 19.0) * 0.26 + 0.085
+    atk = np.sin(np.clip(t / 0.18, 0.0, 1.0) * math.pi * 0.5)
+    rel = np.sin(np.clip((dur - t) / 0.34, 0.0, 1.0) * math.pi * 0.5)
+    raw = (tone + breath * chiff) * atk * rel * velocity
+    return butter_lp(raw[:, None], min(3200.0, freq * 4.5), order=2)[:, 0]
+
+
+def frame_drum_hit(rng: np.random.Generator, accent: float = 1.0, muted: bool = False) -> np.ndarray:
+    """Warm leather Nordic bodhran / frame drum hit."""
+    dur = 0.85 if muted else 1.55
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    f0 = 78.0 if muted else 50.0
+    f_sweep = f0 + (48.0 if muted else 46.0) * np.exp(-t * 13.0)
+    decay = 7.5 if muted else 3.4
+    skin = np.sin(2.0 * math.pi * np.cumsum(f_sweep) / SR) * np.exp(-t * decay)
+    thump = butter_lp(rng.standard_normal(n).astype(np.float32)[:, None], 320.0 if muted else 240.0, order=2)[:, 0] * np.exp(-t * 22.0) * 0.45
+    return (skin + thump) * accent
+
+
+# ── Melodic Nordic dark-folk compositions ────────────────────────────────────
 
 def generate_music(rng: np.random.Generator) -> None:
-    print("Generating Nordic folk-noir music stems...")
-    # 1. Tagelharpa open-fifth drone (D2=73.42, A2=110.0, faint D3=146.83) - 24s seamless loop
-    dur = 24.0
-    total = int((dur + 2.0) * SR)
-    t = np.arange(total, dtype=np.float32) / SR
-    d2 = bowed_string(t, 73.42, rng, 3.8, 0.003)
-    a2 = bowed_string(t, 110.00, rng, 4.3, 0.0028)
-    d3 = bowed_string(t, 146.83, rng, 3.1, 0.0022) * (0.35 + 0.25 * np.sin(2.0 * math.pi * 0.08 * t))
-    drone_l = d2 * 0.65 + a2 * 0.42 + d3 * 0.28
-    drone_r = d2 * 0.58 + a2 * 0.48 + d3 * 0.34
-    drone = stereo_reverb(np.stack([drone_l, drone_r], axis=1), wet=0.45, decay=0.62)
-    encode_ogg(MUS_DIR / "tagelharpa_drone_d.ogg", normalize(seamless_loop(drone, 2.0), 0.72), "144k")
+    print("Generating melodic Nordic folk-noir music stems...")
 
-    # 2. Plucked Nordic lyre motif in D Dorian (D3 E3 F3 G3 A3 B3 C4 D4)
-    total = int(24.0 * SR)
-    lyre = np.zeros((total, 2), dtype=np.float32)
-    notes = [
-        (0.6, 293.66, 0.45),   # D4
-        (2.4, 261.63, 0.58),   # C4
-        (4.1, 220.00, 0.42),   # A3
-        (7.5, 246.94, 0.52),   # B3 (Dorian color)
-        (9.3, 220.00, 0.40),   # A3
-        (11.4, 174.61, 0.60),  # F3
-        (14.8, 196.00, 0.46),  # G3
-        (16.6, 164.81, 0.54),  # E3
-        (18.5, 146.83, 0.50),  # D3
+    # 1. Warm moving cello/tagelharpa harmonic bed (48s loop, 8-bar progression Dm->C->Bb->Am->Dm->F->C->Dm)
+    bar_s = 6.0
+    dur = bar_s * 8.0
+    fade_s = 2.5
+    bed = np.zeros((int((dur + fade_s) * SR), 2), dtype=np.float32)
+    chords = [
+        ("D2", "A2", "F3"),  # Dm
+        ("C3", "G2", "E3"),  # C (inverted gently)
+        ("Bb2", "F2", "D3"), # Bb
+        ("A2", "E2", "C3"),  # Am
+        ("D2", "A2", "F3"),  # Dm
+        ("F2", "C3", "A3"),  # F
+        ("C3", "G2", "E3"),  # C
+        ("D2", "A2", "D3"),  # Dm open resolve
     ]
-    for start_s, freq, pan in notes:
-        s_idx = int(start_s * SR)
-        pluck = karplus_pluck(rng, freq, 4.8, damp=0.9972)
-        e_idx = min(s_idx + len(pluck), total)
-        seg = pluck[: e_idx - s_idx] * 0.85
-        lyre[s_idx:e_idx, 0] += seg * (1.0 - pan * 0.5)
-        lyre[s_idx:e_idx, 1] += seg * (0.5 + pan * 0.5)
-    lyre = stereo_reverb(lyre, wet=0.58, decay=0.72)
-    encode_ogg(MUS_DIR / "lyre_motif_wanderer.ogg", normalize(lyre, 0.78), "144k")
+    for b_i, (root, fifth, third) in enumerate(chords):
+        st = b_i * bar_s
+        mix_at(bed, bowed_tagelharpa_note(NOTE_FREQ[root], bar_s + 1.4, rng, 0.58, 3.6, 0.0028, 0.9, 1.3), st, 0.42)
+        mix_at(bed, bowed_tagelharpa_note(NOTE_FREQ[fifth], bar_s + 1.2, rng, 0.36, 4.1, 0.0026, 1.1, 1.3), st + 0.12, 0.62)
+        mix_at(bed, bowed_tagelharpa_note(NOTE_FREQ[third], bar_s + 0.9, rng, 0.24, 4.4, 0.0032, 1.3, 1.4), st + 0.35, 0.52)
+    # Wrap-in first chord tail for smooth seamless loop crossfade
+    mix_at(bed, bowed_tagelharpa_note(NOTE_FREQ["D2"], fade_s + 0.8, rng, 0.52, 3.6, 0.0028, 0.6, 0.6), dur, 0.42)
+    bed = stereo_reverb(bed, wet=0.52, decay=0.68)
+    encode_ogg(MUS_DIR / "tagelharpa_drone_d.ogg", normalize(seamless_loop(bed, fade_s), 0.72), "112k")
 
-    # 3. Starlight shimmer loop (ethereal D Aeolian fifths & harmonics)
-    dur = 20.0
-    total = int((dur + 2.0) * SR)
-    t = np.arange(total, dtype=np.float32) / SR
-    shimmer = np.zeros((total, 2), dtype=np.float32)
-    for idx, freq in enumerate((293.66, 440.00, 523.25, 659.25)):
-        rate = 0.09 + idx * 0.031
-        amp = (0.5 + 0.5 * np.sin(2.0 * math.pi * rate * t + idx * 1.4)) ** 2.6 * (0.28 / (idx * 0.35 + 1.0))
-        wave_s = np.sin(2.0 * math.pi * freq * t) + 0.18 * np.sin(2.0 * math.pi * freq * 2.0 * t)
-        pan = 0.2 + 0.2 * idx
-        shimmer[:, 0] += wave_s * amp * (1.0 - pan * 0.6)
-        shimmer[:, 1] += wave_s * amp * (0.4 + pan * 0.6)
-    shimmer = stereo_reverb(shimmer, wet=0.62, decay=0.76)
-    encode_ogg(MUS_DIR / "lyre_motif_starlight.ogg", normalize(seamless_loop(shimmer, 2.0), 0.72), "144k")
+    # 2. Main melodic Nordic folk ballad (48s loop, 16 bars in 6/8 at ~60 dotted-quarter BPM -> 3.0s/bar)
+    bar = 3.0
+    beat = bar / 6.0  # 0.5s eighth-note pulse
+    dur_w = bar * 16.0
+    fade_w = 2.0
+    wanderer = np.zeros((int((dur_w + fade_w) * SR), 2), dtype=np.float32)
 
-    # 4. High Ridge frame drum (~48 BPM solemn pulse, 16s loop)
-    dur = 16.0
-    total = int((dur + 2.0) * SR)
-    drum = np.zeros((total, 2), dtype=np.float32)
-    hit_times = [0.2, 1.45, 4.2, 6.7, 8.2, 9.45, 12.2, 14.7, 16.2]
-    for idx, st in enumerate(hit_times):
-        s_idx = int(st * SR)
-        hd = int(1.6 * SR)
-        e_idx = min(s_idx + hd, total)
-        ht = np.arange(e_idx - s_idx, dtype=np.float32) / SR
-        accent = 1.0 if idx % 2 == 0 else 0.68
-        f_sweep = 48.0 + 42.0 * np.exp(-ht * 11.0)
-        skin = np.sin(2.0 * math.pi * np.cumsum(f_sweep) / SR) * np.exp(-ht * 3.1)
-        thump = butter_lp(rng.standard_normal(len(ht)).astype(np.float32)[:, None], 220.0, order=2)[:, 0] * np.exp(-ht * 18.0) * 0.55
-        hit = (skin + thump) * accent
-        drum[s_idx:e_idx, 0] += hit
-        drum[s_idx:e_idx, 1] += hit * 0.96
-    drum = stereo_reverb(drum, wet=0.48, decay=0.65)
-    encode_ogg(MUS_DIR / "ridge_frame_drum.ogg", normalize(seamless_loop(drum, 2.0), 0.80), "128k")
+    arp_prog = [
+        # A section (8 bars): Dm C Bb Am | Dm F G Am
+        ["D3", "A3", "D4", "F4", "D4", "A3"],
+        ["C3", "G3", "C4", "E4", "C4", "G3"],
+        ["Bb2", "F3", "Bb3", "D4", "Bb3", "F3"],
+        ["A2", "E3", "A3", "C4", "A3", "E3"],
+        ["D3", "A3", "D4", "F4", "E4", "D4"],
+        ["F3", "C4", "F4", "A4", "F4", "C4"],
+        ["G3", "D4", "G4", "B4", "G4", "D4"],
+        ["A3", "E4", "A4", "C5", "A4", "E4"],
+        # B section (8 bars): Bb C Dm A | Gm F C Dm
+        ["Bb2", "F3", "Bb3", "D4", "F4", "D4"],
+        ["C3", "G3", "C4", "E4", "G4", "E4"],
+        ["D3", "A3", "D4", "F4", "A4", "F4"],
+        ["A2", "E3", "A3", "C4", "E4", "C4"],
+        ["G2", "D3", "G3", "Bb3", "D4", "Bb3"],
+        ["F2", "C3", "F3", "A3", "C4", "A3"],
+        ["C3", "G3", "C4", "E4", "G4", "E4"],
+        ["D3", "A3", "D4", "F4", "D4", "A3"],
+    ]
+    for bi, pattern in enumerate(arp_prog):
+        b_start = bi * bar
+        for ei, note in enumerate(pattern):
+            vel = 0.56 if ei == 0 else (0.42 if ei == 3 else 0.30)
+            pan = 0.34 + 0.06 * ei
+            mix_at(wanderer, plucked_lyre_note(rng, NOTE_FREQ[note], 3.2, velocity=vel), b_start + ei * beat, pan)
+        # Soft heartbeat frame drum
+        if bi >= 2:
+            mix_at(wanderer, frame_drum_hit(rng, 0.38 if bi % 2 == 0 else 0.28), b_start, 0.50)
+            mix_at(wanderer, frame_drum_hit(rng, 0.16, muted=True), b_start + 3.0 * beat, 0.48)
 
-    # 5. Threshold Dawn warm D-add9 resolving chord (18s)
-    total = int(18.0 * SR)
-    t = np.arange(total, dtype=np.float32) / SR
-    env = np.minimum(t / 2.6, 1.0) * np.exp(-np.maximum(t - 5.5, 0.0) * 0.24)
-    chord_freqs = (146.83, 220.00, 293.66, 329.63, 369.99)  # D major add9 (warm hearth dawn)
-    chord = np.zeros((total, 2), dtype=np.float32)
-    for i, f in enumerate(chord_freqs):
-        s = bowed_string(t, f, rng, 3.2 + i * 0.2, 0.0018) * (0.42 if i < 2 else 0.28)
-        pan = 0.25 + 0.12 * i
-        chord[:, 0] += s * env * (1.0 - pan * 0.4)
-        chord[:, 1] += s * env * (0.6 + pan * 0.4)
-    chord = stereo_reverb(chord, wet=0.58, decay=0.72)
-    encode_ogg(MUS_DIR / "threshold_dawn_chord.ogg", normalize(chord, 0.78), "144k")
+    # Expressive willow-flute A-section melody (bars 1..7)
+    flute_mel = [
+        (0.0, "A4", 2.0), (2.0, "G4", 1.0), (3.0, "F4", 2.6),
+        (6.0, "E4", 1.5), (7.5, "G4", 1.5), (9.0, "E4", 2.8),
+        (12.0, "F4", 2.0), (14.0, "D4", 1.0), (15.0, "C4", 2.6),
+        (18.0, "E4", 3.0), (21.0, "A4", 2.5),
+        (24.0, "A4", 1.5), (25.5, "C5", 1.5), (27.0, "D5", 2.6),
+        (30.0, "C5", 1.5), (31.5, "A4", 1.5), (33.0, "F4", 2.6),
+        (36.0, "G4", 2.0), (38.0, "B4", 1.0), (39.0, "A4", 3.0),
+        (42.0, "E4", 4.2),
+    ]
+    for bt, note, dur_b in flute_mel:
+        mix_at(wanderer, willow_flute_note(NOTE_FREQ[note], dur_b * beat, rng, velocity=0.46), bt * beat, 0.56)
+
+    # Soaring bowed tagelharpa B-section counter-melody (bars 8..15)
+    bow_mel = [
+        (48.0, "D4", 3.0), (51.0, "F4", 2.8),
+        (54.0, "E4", 3.0), (57.0, "G4", 2.8),
+        (60.0, "A4", 4.0), (64.0, "F4", 2.0),
+        (66.0, "E4", 5.2),
+        (72.0, "G4", 3.0), (75.0, "Bb4", 2.8),
+        (78.0, "A4", 3.0), (81.0, "F4", 2.8),
+        (84.0, "E4", 3.0), (87.0, "C4", 2.6),
+        (90.0, "D4", 6.2),
+    ]
+    for bt, note, dur_b in bow_mel:
+        mix_at(wanderer, bowed_tagelharpa_note(NOTE_FREQ[note], dur_b * beat, rng, velocity=0.48), bt * beat, 0.44)
+
+    wanderer = stereo_reverb(wanderer, wet=0.48, decay=0.66)
+    encode_ogg(MUS_DIR / "lyre_motif_wanderer.ogg", normalize(seamless_loop(wanderer, fade_w), 0.80), "112k")
+
+    # 3. Starlight Nordic nocturne (40s loop, shimmering D Aeolian Dm9 - Bbmaj7 - C6 - Am7)
+    bar_s3 = 5.0
+    dur_s = bar_s3 * 8.0
+    fade_s3 = 2.0
+    starlight = np.zeros((int((dur_s + fade_s3) * SR), 2), dtype=np.float32)
+    s_chords = [
+        ["D3", "A3", "E4", "F4", "A4", "E5"],
+        ["Bb2", "F3", "A3", "D4", "F4", "A4"],
+        ["C3", "G3", "A3", "E4", "G4", "C5"],
+        ["A2", "E3", "G3", "C4", "E4", "A4"],
+        ["D3", "A3", "E4", "F4", "A4", "D5"],
+        ["Bb2", "F3", "A3", "D4", "A4", "C5"],
+        ["C3", "G3", "E4", "A4", "G4", "E4"],
+        ["D3", "A3", "D4", "F4", "A4", "E5"],
+    ]
+    for bi, ch in enumerate(s_chords):
+        bs = bi * bar_s3
+        for ei, note in enumerate(ch):
+            mix_at(starlight, plucked_lyre_note(rng, NOTE_FREQ[note], 4.2, velocity=0.40 - ei * 0.02, damp=0.9974), bs + ei * 0.68, 0.28 + ei * 0.09)
+    # Airy high flute starlight phrases
+    s_flute = [(1.5, "A5", 3.6), (6.5, "F5", 3.2), (11.5, "G5", 3.2), (16.5, "E5", 4.0), (22.0, "D5", 3.4), (27.5, "C5", 3.2), (32.0, "E5", 3.4), (36.0, "A4", 4.5)]
+    for st, note, d in s_flute:
+        mix_at(starlight, willow_flute_note(NOTE_FREQ[note], d, rng, velocity=0.34), st, 0.58)
+    starlight = stereo_reverb(starlight, wet=0.60, decay=0.74)
+    encode_ogg(MUS_DIR / "lyre_motif_starlight.ogg", normalize(seamless_loop(starlight, fade_s3), 0.76), "112k")
+
+    # 4. High Ridge solemn processional (32s loop, driving frame drum + bass ostinato + heroic tagelharpa)
+    bar_r = 4.0
+    dur_r = bar_r * 8.0
+    fade_r = 2.0
+    ridge = np.zeros((int((dur_r + fade_r) * SR), 2), dtype=np.float32)
+    r_roots = ["D2", "D2", "C3", "Bb2", "A2", "D2", "G2", "A2"]
+    for bi, rt in enumerate(r_roots):
+        bs = bi * bar_r
+        # Solemn 6/8 marching frame-drum pattern
+        mix_at(ridge, frame_drum_hit(rng, 0.85), bs + 0.0, 0.50)
+        mix_at(ridge, frame_drum_hit(rng, 0.42, muted=True), bs + 1.0, 0.48)
+        mix_at(ridge, frame_drum_hit(rng, 0.62), bs + 2.0, 0.52)
+        mix_at(ridge, frame_drum_hit(rng, 0.36, muted=True), bs + 2.66, 0.48)
+        mix_at(ridge, frame_drum_hit(rng, 0.48, muted=True), bs + 3.33, 0.50)
+        # Bowed bass ostinato
+        mix_at(ridge, bowed_tagelharpa_note(NOTE_FREQ[rt], 2.0, rng, 0.55, 3.2, 0.002, 0.22, 0.35), bs, 0.42)
+        mix_at(ridge, bowed_tagelharpa_note(NOTE_FREQ[rt], 2.0, rng, 0.45, 3.2, 0.002, 0.22, 0.35), bs + 2.0, 0.42)
+    r_mel = [
+        (0.0, "D4", 3.6), (4.0, "F4", 2.0), (6.0, "G4", 2.0),
+        (8.0, "A4", 3.8), (12.0, "G4", 2.0), (14.0, "F4", 2.0),
+        (16.0, "E4", 3.8), (20.0, "D4", 2.0), (22.0, "F4", 2.0),
+        (24.0, "G4", 3.6), (28.0, "E4", 3.8),
+    ]
+    for st, note, d in r_mel:
+        mix_at(ridge, bowed_tagelharpa_note(NOTE_FREQ[note], d, rng, 0.58, 4.5, 0.004, 0.28, 0.45), st, 0.56)
+    ridge = stereo_reverb(ridge, wet=0.46, decay=0.64)
+    encode_ogg(MUS_DIR / "ridge_frame_drum.ogg", normalize(seamless_loop(ridge, fade_r), 0.82), "112k")
+
+    # 5. Threshold Dawn warm D-major / D-add9 resolution (28s)
+    total_d = int(28.0 * SR)
+    dawn = np.zeros((total_d, 2), dtype=np.float32)
+    dawn_arp = [
+        (0.2, "D3"), (0.9, "A3"), (1.6, "D4"), (2.3, "F#4"), (3.0, "A4"),
+        (5.5, "G3"), (6.2, "D4"), (6.9, "G4"), (7.6, "B4"), (8.3, "D5"),
+        (10.8, "A3"), (11.5, "E4"), (12.2, "A4"), (12.9, "C5"),
+        (15.5, "D3"), (16.2, "A3"), (16.9, "E4"), (17.6, "F#4"), (18.3, "A4"), (19.0, "D5"),
+    ]
+    for st, note in dawn_arp:
+        mix_at(dawn, plucked_lyre_note(rng, NOTE_FREQ[note], 5.2, velocity=0.48, damp=0.9975), st, 0.35 + (st % 2.0) * 0.15)
+    for idx, note in enumerate(("D3", "A3", "D4", "E4", "F#4")):
+        mix_at(dawn, bowed_tagelharpa_note(NOTE_FREQ[note], 14.0, rng, 0.34 if idx < 2 else 0.26, 3.2 + idx * 0.2, 0.002, 2.4, 4.5), 11.5, 0.28 + idx * 0.11)
+    dawn_flute = [(3.4, "A4", 2.4), (6.0, "B4", 2.2), (8.6, "D5", 2.8), (12.0, "E5", 2.8), (15.8, "F#4", 4.5), (20.0, "D4", 5.2)]
+    for st, note, d in dawn_flute:
+        mix_at(dawn, willow_flute_note(NOTE_FREQ[note], d, rng, velocity=0.38), st, 0.56)
+    dawn = stereo_reverb(dawn, wet=0.58, decay=0.72)
+    encode_ogg(MUS_DIR / "threshold_dawn_chord.ogg", normalize(dawn, 0.80), "112k")
 
     # 6. Cairn awakening silver fifth chime (7s)
-    total = int(7.0 * SR)
-    t = np.arange(total, dtype=np.float32) / SR
-    c_env = np.minimum(t / 0.12, 1.0) * np.exp(-t * 0.62)
+    total_c = int(7.0 * SR)
+    tc = np.arange(total_c, dtype=np.float32) / SR
+    c_env = np.minimum(tc / 0.12, 1.0) * np.exp(-tc * 0.62)
     chime_mono = (
-        0.55 * np.sin(2.0 * math.pi * 293.66 * t)
-        + 0.38 * np.sin(2.0 * math.pi * 440.00 * t)
-        + 0.22 * np.sin(2.0 * math.pi * 880.00 * t) * np.exp(-t * 1.1)
-        + 0.12 * np.sin(2.0 * math.pi * 1318.5 * t) * np.exp(-t * 1.6)
+        0.55 * np.sin(2.0 * math.pi * 293.66 * tc)
+        + 0.38 * np.sin(2.0 * math.pi * 440.00 * tc)
+        + 0.22 * np.sin(2.0 * math.pi * 880.00 * tc) * np.exp(-tc * 1.1)
+        + 0.12 * np.sin(2.0 * math.pi * 1318.5 * tc) * np.exp(-tc * 1.6)
     ) * c_env
     chime = stereo_reverb(np.stack([chime_mono, chime_mono], axis=1), wet=0.60, decay=0.74)
     encode_ogg(MUS_DIR / "cairn_awakening_chime.ogg", normalize(chime, 0.80), "128k")
@@ -364,7 +534,6 @@ def generate_sfx(rng: np.random.Generator) -> None:
             key = "wood_plank" if kind == "wood" else kind
             write_wav(SFX_DIR / f"step_{kind}_{idx:02d}.wav", make_footstep(rng, key))
 
-    # Distant raven calls (rough hoarse formant croak + foggy echo)
     for idx, base_f in ((1, 560.0), (2, 495.0)):
         dur = 2.6
         n = int(dur * SR)
@@ -376,17 +545,16 @@ def generate_sfx(rng: np.random.Generator) -> None:
         out = stereo_reverb(np.stack([croak, croak], axis=1), wet=0.62, decay=0.76)
         write_wav(SFX_DIR / f"raven_call_{idx:02d}.wav", normalize(out, 0.72))
 
-    # Rusted hamlet bell toll (deep inharmonic partials + 7s foggy tail)
     dur = 7.2
     n = int(dur * SR)
     t = np.arange(n, dtype=np.float32) / SR
     partials = [
-        (146.83, 1.00, 0.48),  # hum / fundamental
-        (293.66, 0.55, 0.68),  # prime
-        (348.50, 0.42, 0.85),  # minor third
-        (440.00, 0.28, 1.15),  # fifth
-        (602.00, 0.18, 1.85),  # metallic ring
-        (890.00, 0.10, 2.75),  # clapper shimmer
+        (146.83, 1.00, 0.48),
+        (293.66, 0.55, 0.68),
+        (348.50, 0.42, 0.85),
+        (440.00, 0.28, 1.15),
+        (602.00, 0.18, 1.85),
+        (890.00, 0.10, 2.75),
     ]
     bell_m = np.zeros(n, dtype=np.float32)
     for freq, amp, decay in partials:
@@ -395,7 +563,6 @@ def generate_sfx(rng: np.random.Generator) -> None:
     bell_stereo = stereo_reverb(np.stack([bell_m + strike, bell_m + strike], axis=1), wet=0.55, decay=0.76)
     write_wav(SFX_DIR / "hamlet_bell_toll.wav", normalize(bell_stereo, 0.82))
 
-    # Bone & wood wind-chime clatter
     dur = 2.4
     n = int(dur * SR)
     t = np.arange(n, dtype=np.float32) / SR

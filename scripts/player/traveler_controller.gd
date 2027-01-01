@@ -163,10 +163,15 @@ func set_resting(resting: bool, seat_pos: Vector3 = Vector3.ZERO) -> void:
 		velocity = Vector3.ZERO
 		if seat_pos != Vector3.ZERO:
 			global_position = seat_pos
+	_ensure_nodes()
+	if _camera_rig != null and _camera_rig.has_method("set_resting_mode"):
+		_camera_rig.set_resting_mode(is_resting)
 	if is_inside_tree():
 		var tod: Node = get_node_or_null("/root/TimeOfDayManager")
 		if tod != null:
 			tod.time_scale = rest_time_scale if is_resting else 1.0
+			if tod.has_method("set_resting_at_hearth"):
+				tod.set_resting_at_hearth(is_resting)
 	rest_state_changed.emit(is_resting)
 
 

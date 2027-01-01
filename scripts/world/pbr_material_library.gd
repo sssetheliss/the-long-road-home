@@ -3,6 +3,7 @@ extends RefCounted
 
 const ROAD_SHADER_PATH: String = "res://shaders/road_frost_sheen.gdshader"
 const WATER_SHADER_PATH: String = "res://shaders/mirror_water.gdshader"
+const PUDDLE_SHADER_PATH: String = "res://shaders/road_puddle.gdshader"
 
 const TEX_BASE: String = "res://assets_cc0/textures/"
 
@@ -10,6 +11,7 @@ static var use_stylized_fallback: bool = false
 static var _road_cache: Dictionary = {}
 static var _surface_cache: Dictionary = {}
 static var _water_mat: ShaderMaterial = null
+static var _puddle_mat: ShaderMaterial = null
 static var _last_fallback_state: bool = false
 
 
@@ -51,24 +53,24 @@ static func get_road_material(kind: String) -> Material:
 
 	var sm: ShaderMaterial = ShaderMaterial.new()
 	sm.shader = load(ROAD_SHADER_PATH) as Shader
-	var asset_id: String = "brown_mud_rocks_01"
-	var tint: Color = Color(0.32, 0.31, 0.29)
-	var uv_scale: float = 1.6
-	var frost: float = 0.32
-	var wet: float = 0.32
+	var asset_id: String = "mossy_cobblestone"
+	var tint: Color = Color(0.54, 0.52, 0.48)
+	var uv_scale: float = 2.2
+	var frost: float = 0.26
+	var wet: float = 0.24
 	match kind:
 		"cobble_road":
 			asset_id = "mossy_cobblestone"
-			tint = Color(0.40, 0.42, 0.46)
-			uv_scale = 2.0
-			frost = 0.48
-			wet = 0.28
+			tint = Color(0.56, 0.58, 0.62)
+			uv_scale = 2.2
+			frost = 0.40
+			wet = 0.24
 		"causeway_wood":
 			asset_id = "dark_wooden_planks"
-			tint = Color(0.42, 0.37, 0.32)
+			tint = Color(0.46, 0.40, 0.34)
 			uv_scale = 1.8
 			frost = 0.22
-			wet = 0.45
+			wet = 0.38
 
 	var alb: Texture2D = _load_tex(asset_id, "albedo")
 	var nor: Texture2D = _load_tex(asset_id, "normal")
@@ -136,9 +138,9 @@ static func get_surface_material(kind: String) -> StandardMaterial3D:
 		return mat
 
 	var asset_id: String = "brown_mud_rocks_01"
-	var tint: Color = Color(0.45, 0.43, 0.41)
+	var tint: Color = Color(0.24, 0.26, 0.23)
 	var triplanar_scale: Vector3 = Vector3(0.14, 0.14, 0.14)
-	var rough_val: float = 0.92
+	var rough_val: float = 0.95
 	match kind:
 		"granite":
 			asset_id = "aerial_rocks_04"
@@ -189,6 +191,13 @@ static func get_water_material() -> ShaderMaterial:
 	return _water_mat
 
 
+static func get_puddle_material() -> ShaderMaterial:
+	if _puddle_mat == null:
+		_puddle_mat = ShaderMaterial.new()
+		_puddle_mat.shader = load(PUDDLE_SHADER_PATH) as Shader
+	return _puddle_mat
+
+
 static func apply_wool_pbr_to_traveler(traveler: Node) -> void:
 	if traveler == null:
 		return
@@ -210,7 +219,12 @@ static func apply_wool_pbr_to_traveler(traveler: Node) -> void:
 
 
 static func update_night_factor(night_factor: float) -> void:
+	var nf: float = clampf(night_factor, 0.0, 1.0)
 	for key in _road_cache.keys():
 		var mat: Material = _road_cache[key]
 		if mat is ShaderMaterial:
-			(mat as ShaderMaterial).set_shader_parameter("u_night_factor", clampf(night_factor, 0.0, 1.0))
+			(mat as ShaderMaterial).set_shader_parameter("u_night_factor", nf)
+	if _puddle_mat != null:
+		var day_sky: Color = Color(0.32, 0.37, 0.43)
+		var night_sky: Color = Color(0.12, 0.18, 0.30)
+		_puddle_mat.set_shader_parameter("u_sky_reflect_color", day_sky.lerp(night_sky, nf))

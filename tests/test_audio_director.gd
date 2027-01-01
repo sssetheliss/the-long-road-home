@@ -87,9 +87,17 @@ func _test_volume_and_stargaze_math() -> void:
 
 func _test_region_and_surface_routing() -> void:
 	var ad: Node = AudioDirectorScript.new()
+	ad._create_players()
 	for r_idx in range(7):
 		ad.set_region(r_idx)
 		_assert_eq(ad.current_region_index, r_idx, "AudioDirector sets region %d" % r_idx)
+
+	# Verify cairn awakening chime uses dedicated oneshot player & never overwrites regional motif
+	ad.set_region(0)
+	var motif_before: AudioStream = ad._motif_player.stream
+	_assert_true(motif_before != null, "Region 0 sets active motif stream")
+	_assert_true(ad.play_cairn_awakening(), "play_cairn_awakening succeeds")
+	_assert_eq(ad._motif_player.stream, motif_before, "Cairn chime does NOT overwrite regional motif player")
 
 	for s_type in ["earth", "stone", "wood_plank", "puddle"]:
 		_assert_eq(AudioDirectorScript.resolve_footstep_paths(s_type).size(), 2, "Surface %s has 2 footsteps" % s_type)
@@ -103,7 +111,6 @@ func _test_region_and_surface_routing() -> void:
 	_assert_true(ad.play_raven_call(), "play_raven_call succeeds")
 	_assert_true(ad.play_hamlet_bell(), "play_hamlet_bell succeeds")
 	_assert_true(ad.play_wind_chime(), "play_wind_chime succeeds")
-	_assert_true(ad.play_cairn_awakening(), "play_cairn_awakening succeeds")
 	_assert_true(ad.play_dawn_resolution(), "play_dawn_resolution succeeds")
 	_assert_true(not ad._play_sfx_path("res://audio/sfx/does_not_exist.wav", 0.0, 1.0), "Missing SFX degrades gracefully")
 	ad.free()

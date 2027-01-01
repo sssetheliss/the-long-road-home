@@ -517,6 +517,225 @@ def build_raven_meshes() -> None:
     w_ob.save(MESH_DIR / "raven_wing.obj")
 
 
+def add_displaced_block(
+    ob: ObjBuilder,
+    center: np.ndarray,
+    size: np.ndarray,
+    yaw: float = 0.0,
+    tilt_x: float = 0.0,
+    tilt_z: float = 0.0,
+    chip_amp: float = 0.055,
+    seed: int = 1,
+    subdiv: int = 3,
+) -> None:
+    """Add a weathered hand-hewn stone block with slight edge chipping and tilt."""
+    rng = np.random.default_rng(seed)
+    hx, hy, hz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cx, sx = math.cos(tilt_x), math.sin(tilt_x)
+    cz, sz = math.cos(tilt_z), math.sin(tilt_z)
+    rot_y = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]], dtype=np.float64)
+    rot_x = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]], dtype=np.float64)
+    rot_z = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]], dtype=np.float64)
+    rot = rot_y @ rot_x @ rot_z
+
+    faces = [
+        (np.array([0, 0, 1]), np.array([1, 0, 0]), np.array([0, 1, 0]), hz, hx, hy),
+        (np.array([0, 0, -1]), np.array([-1, 0, 0]), np.array([0, 1, 0]), hz, hx, hy),
+        (np.array([1, 0, 0]), np.array([0, 0, -1]), np.array([0, 1, 0]), hx, hz, hy),
+        (np.array([-1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0]), hx, hz, hy),
+        (np.array([0, 1, 0]), np.array([1, 0, 0]), np.array([0, 0, -1]), hy, hx, hz),
+        (np.array([0, -1, 0]), np.array([1, 0, 0]), np.array([0, 0, 1]), hy, hx, hz),
+    ]
+    ph1, ph2 = float(rng.uniform(0, math.tau)), float(rng.uniform(0, math.tau))
+    for normal, u_ax, v_ax, d_n, d_u, d_v in faces:
+        grid = []
+        for iv in range(subdiv + 1):
+            tv = iv / subdiv
+            sv = (tv - 0.5) * 2.0
+            row = []
+            for iu in range(subdiv + 1):
+                tu = iu / subdiv
+                su = (tu - 0.5) * 2.0
+                lp = normal * d_n + u_ax * (su * d_u) + v_ax * (sv * d_v)
+                chip = (
+                    math.sin(lp[0] * 3.7 + ph1) * math.cos(lp[1] * 4.1 + ph2)
+                    + 0.5 * math.sin(lp[2] * 5.3 - lp[0] * 2.9)
+                ) * chip_amp
+                lp = lp + normal * chip
+                wp = center + (rot @ lp)
+                row.append(ob.add_v(float(wp[0]), float(wp[1]), float(wp[2]), tu, tv))
+            grid.append(row)
+        for iv in range(subdiv):
+            for iu in range(subdiv):
+                ob.add_quad(grid[iv][iu], grid[iv][iu + 1], grid[iv + 1][iu + 1], grid[iv + 1][iu])
+
+
+def add_faceted_boulder(
+    ob: ObjBuilder,
+    center: np.ndarray,
+    radii: np.ndarray,
+    yaw: float = 0.0,
+    seed: int = 10,
+    rings: int = 7,
+    segs: int = 10,
+) -> None:
+    rng = np.random.default_rng(seed)
+    p1, p2, p3 = float(rng.uniform(0, 6.28)), float(rng.uniform(0, 6.28)), float(rng.uniform(0, 6.28))
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    grid = []
+    for r_i in range(rings):
+        phi = math.pi * (r_i / (rings - 1))
+        row = []
+        for s in range(segs + 1):
+            theta = (s / segs) * math.tau
+            dx = math.sin(phi) * math.cos(theta)
+            dy = math.cos(phi)
+            dz = math.sin(phi) * math.sin(theta)
+            disp = (
+                1.0
+                + 0.19 * math.sin(dx * 3.1 + dy * 2.4 + p1)
+                + 0.15 * math.cos(dz * 3.7 - dx * 2.0 + p2)
+                + 0.09 * math.sin(dy * 5.2 + dz * 4.1 + p3)
+            )
+            lx = dx * radii[0] * disp
+            ly = dy * radii[1] * disp
+            lz = dz * radii[2] * disp
+            wx = lx * cy + lz * sy + center[0]
+            wy = ly + center[1]
+            wz = -lx * sy + lz * cy + center[2]
+            row.append(ob.add_v(float(wx), float(wy), float(wz), s / segs, r_i / (rings - 1)))
+        grid.append(row)
+    for r_i in range(rings - 1):
+        for s in range(segs):
+            ob.add_quad(grid[r_i][s], grid[r_i][s + 1], grid[r_i + 1][s + 1], grid[r_i + 1][s])
+
+
+def build_ruin_wall_broken() -> None:
+    """Weathered staggered Nordic dry-stone ruined wall (~4.8m wide, sunk -0.65m)."""
+    ob = ObjBuilder()
+    courses = [
+        # (y_center, h, x_offsets, widths)
+        (-0.20, 0.90, [-1.65, -0.45, 0.72, 1.82], [1.35, 1.18, 1.24, 1.10]),
+        (0.56, 0.72, [-1.45, -0.18, 1.05, 2.02], [1.22, 1.32, 1.16, 0.78]),
+        (1.22, 0.66, [-1.62, -0.42, 0.78], [1.05, 1.20, 1.08]),
+        (1.80, 0.56, [-1.48, -0.58], [0.92, 0.84]),
+        (2.26, 0.44, [-1.52], [0.76]),
+    ]
+    rng = np.random.default_rng(311)
+    idx = 0
+    for yc, h, xs, ws in courses:
+        for x, w in zip(xs, ws):
+            idx += 1
+            d = float(rng.uniform(0.60, 0.74))
+            add_displaced_block(
+                ob,
+                np.array([x, yc, float(rng.uniform(-0.04, 0.04))]),
+                np.array([w, h, d]),
+                yaw=float(rng.uniform(-0.06, 0.06)),
+                tilt_x=float(rng.uniform(-0.04, 0.04)),
+                tilt_z=float(rng.uniform(-0.05, 0.05)),
+                chip_amp=0.055,
+                seed=300 + idx,
+                subdiv=2,
+            )
+    # Fallen rubble at base
+    rubble = [(-0.85, -0.05, 0.72, 0.56, 0.36, 0.46), (1.35, -0.08, -0.68, 0.64, 0.38, 0.52), (0.35, -0.10, 0.82, 0.48, 0.32, 0.44)]
+    for ri, (rx, ry, rz, rw, rh, rd) in enumerate(rubble):
+        add_displaced_block(ob, np.array([rx, ry, rz]), np.array([rw, rh, rd]), yaw=ri * 0.9, tilt_x=0.14, tilt_z=-0.12, chip_amp=0.05, seed=390 + ri, subdiv=2)
+    ob.save(MESH_DIR / "ruin_wall_broken.obj")
+
+
+def build_ruin_pillar_broken() -> None:
+    """Fractured weathered stone monolith/door jamb (~3.4m tall, sunk -0.65m)."""
+    ob = ObjBuilder()
+    add_displaced_block(ob, np.array([0.0, 0.15, 0.0]), np.array([1.05, 1.60, 0.92]), yaw=0.04, tilt_z=-0.03, chip_amp=0.065, seed=401, subdiv=3)
+    add_displaced_block(ob, np.array([-0.04, 1.48, 0.02]), np.array([0.92, 1.38, 0.84]), yaw=-0.05, tilt_z=0.05, chip_amp=0.065, seed=402, subdiv=3)
+    # Slanted sheared crown piece
+    add_displaced_block(ob, np.array([0.03, 2.52, -0.04]), np.array([0.78, 0.95, 0.72]), yaw=0.09, tilt_x=0.16, tilt_z=-0.22, chip_amp=0.075, seed=403, subdiv=3)
+    # Fallen cap stone beside base
+    add_displaced_block(ob, np.array([0.82, -0.05, 0.42]), np.array([0.66, 0.44, 0.56]), yaw=0.58, tilt_x=0.18, tilt_z=0.26, chip_amp=0.055, seed=404, subdiv=2)
+    ob.save(MESH_DIR / "ruin_pillar_broken.obj")
+
+
+def build_ruin_arch_collapsed() -> None:
+    """Ancient collapsed barrow doorway: leaning jambs, cracked skewed lintel, fallen rubble."""
+    ob = ObjBuilder()
+    # Left & right leaning stone jambs (sunk -0.65m)
+    add_displaced_block(ob, np.array([-1.42, 0.95, 0.0]), np.array([0.92, 3.20, 0.94]), yaw=0.06, tilt_z=-0.08, chip_amp=0.065, seed=501, subdiv=3)
+    add_displaced_block(ob, np.array([1.45, 0.92, 0.05]), np.array([0.88, 3.12, 0.92]), yaw=-0.05, tilt_z=0.09, chip_amp=0.065, seed=502, subdiv=3)
+    # Heavy cracked lintel resting askew across jambs
+    add_displaced_block(ob, np.array([-0.15, 2.74, 0.02]), np.array([3.95, 0.78, 1.05]), yaw=0.08, tilt_x=0.04, tilt_z=-0.10, chip_amp=0.068, seed=503, subdiv=3)
+    # 3 fallen rubble blocks at base
+    rubble = [
+        (np.array([-0.68, -0.10, 0.92]), np.array([0.78, 0.52, 0.62]), 0.42, 0.16, -0.11),
+        (np.array([1.05, -0.12, -0.82]), np.array([0.84, 0.48, 0.68]), -0.71, -0.12, 0.19),
+        (np.array([0.15, -0.18, 0.65]), np.array([0.62, 0.38, 0.54]), 1.12, 0.09, 0.14),
+    ]
+    for i, (pos, sz, yw, tx, tz) in enumerate(rubble):
+        add_displaced_block(ob, pos, sz, yaw=yw, tilt_x=tx, tilt_z=tz, chip_amp=0.055, seed=510 + i, subdiv=2)
+    ob.save(MESH_DIR / "ruin_arch_collapsed.obj")
+
+
+def build_rock_cluster() -> None:
+    """Rugged multi-boulder Nordic glacial outcrop (~3.8m x 3.2m, sunk -0.6m)."""
+    ob = ObjBuilder()
+    boulders = [
+        (np.array([0.0, 0.35, 0.0]), np.array([1.32, 0.98, 1.12]), 0.25, 601),
+        (np.array([1.05, 0.10, 0.48]), np.array([0.92, 0.72, 0.84]), 1.40, 602),
+        (np.array([-0.98, 0.18, -0.42]), np.array([1.02, 0.82, 0.88]), 2.65, 603),
+        (np.array([0.18, -0.05, -1.02]), np.array([0.76, 0.58, 0.72]), 3.90, 604),
+    ]
+    for pos, rad, yw, sd in boulders:
+        add_faceted_boulder(ob, pos, rad, yaw=yw, seed=sd, rings=7, segs=10)
+    ob.save(MESH_DIR / "rock_cluster.obj")
+
+
+def build_hearthstone_ring() -> None:
+    """Organic ring of 10 irregular hand-stacked fieldstone boulders + recessed dark ash-pit bowl."""
+    ob = ObjBuilder()
+    rng = np.random.default_rng(820)
+    for i in range(10):
+        ang = (i / 10.0) * math.tau + float(rng.uniform(-0.10, 0.10))
+        rad_pos = float(rng.uniform(0.84, 0.98))
+        bx = math.cos(ang) * rad_pos
+        bz = math.sin(ang) * rad_pos
+        h = float(rng.uniform(0.24, 0.42))
+        rx = float(rng.uniform(0.26, 0.36))
+        rz = float(rng.uniform(0.24, 0.34))
+        add_faceted_boulder(ob, np.array([bx, h * 0.30 - 0.04, bz]), np.array([rx, h * 0.65, rz]), yaw=ang + float(rng.uniform(-0.4, 0.4)), seed=830 + i, rings=6, segs=9)
+    # Shallow recessed ash-pit bowl floor (slightly sunk)
+    center = ob.add_v(0.0, -0.01, 0.0, 0.5, 0.5)
+    rim_pts = []
+    segs = 14
+    for s in range(segs + 1):
+        a = (s / segs) * math.tau
+        rim_pts.append(ob.add_v(math.cos(a) * 0.88, 0.05, math.sin(a) * 0.88, 0.5 + 0.45 * math.cos(a), 0.5 + 0.45 * math.sin(a)))
+    for s in range(segs):
+        ob.add_tri(center, rim_pts[s + 1], rim_pts[s])
+    ob.save(MESH_DIR / "hearthstone_ring.obj")
+
+
+def build_hearthstone_logs() -> None:
+    """5 crossed weathered/charred timber logs leaning naturally over the ember bed."""
+    ob = ObjBuilder()
+    log_defs = [
+        (0.15, 0.36, 0.62, 0.078),
+        (1.42, 0.42, 0.56, 0.072),
+        (2.68, 0.30, 0.60, 0.082),
+        (3.88, 0.48, 0.52, 0.068),
+        (5.12, 0.34, 0.58, 0.074),
+    ]
+    for idx, (ang, tilt, half_len, rad) in enumerate(log_defs):
+        dir_r = np.array([math.cos(ang), 0.0, math.sin(ang)])
+        base = dir_r * (half_len * 0.92) + np.array([0.0, 0.06, 0.0])
+        tip = -dir_r * (half_len * 0.42) + np.array([math.sin(idx * 1.9) * 0.09, 0.06 + math.sin(tilt) * half_len * 1.15, math.cos(idx * 1.9) * 0.09])
+        mid = (base + tip) * 0.5 + np.array([0.0, 0.02, 0.0])
+        add_tapered_tube(ob, [base, mid, tip], [rad * 1.08, rad, rad * 0.78], segs=7)
+    ob.save(MESH_DIR / "hearthstone_logs.obj")
+
+
 def main() -> None:
     print("Generating sculpted dark-folk .obj meshes...")
     build_traveler_cloaked()
@@ -525,6 +744,12 @@ def main() -> None:
     build_boulder_granite()
     build_raven_perch_post()
     build_raven_meshes()
+    build_ruin_wall_broken()
+    build_ruin_pillar_broken()
+    build_ruin_arch_collapsed()
+    build_rock_cluster()
+    build_hearthstone_ring()
+    build_hearthstone_logs()
     print("Generating Lingsberg U 240 carved granite runestone textures...")
     generate_runestone_u240_textures()
     print("Done.")

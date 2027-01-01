@@ -18,6 +18,7 @@ signal stargaze_focus_changed(focus: float)
 var yaw_rad: float = 0.0
 var pitch_deg: float = -10.0
 var stargaze_focus: float = 0.0
+var is_resting: bool = false
 
 var _stargaze_override_active: bool = false
 var _use_stargaze_override: bool = false
@@ -30,6 +31,8 @@ var _camera: Camera3D = null
 
 func _ready() -> void:
 	_ensure_nodes()
+	if _spring_arm != null and get_parent() is CollisionObject3D:
+		_spring_arm.add_excluded_object((get_parent() as CollisionObject3D).get_rid())
 	_apply_transform_and_optics(1.0)
 	if mouse_capture_on_ready and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -81,6 +84,10 @@ func pop_vista_zone(zone_id: String) -> void:
 
 func get_active_vista_count() -> int:
 	return _vista_stack.size()
+
+
+func set_resting_mode(resting: bool) -> void:
+	is_resting = resting
 
 
 func set_stargaze_override(active: bool) -> void:
@@ -153,10 +160,26 @@ func _apply_transform_and_optics(alpha: float) -> void:
 	var stargaze_pitch: float = clampf(stargaze_pitch_deg + pitch_deg * 0.35, 22.0, 80.0)
 	var desired_pitch: float = lerpf(clampf(pitch_deg + pitch_bias, min_pitch_deg, max_pitch_deg), stargaze_pitch, stargaze_focus)
 	var desired_fov: float = target_fov + stargaze_fov_bonus * stargaze_focus
-	# Lift pivot cleanly above & slightly aside from Traveler's hood (~1.75m top) so cloak never occludes the sky
-	var desired_height: float = lerpf(target_height, 2.10, stargaze_focus)
-	var desired_x: float = lerpf(0.0, 0.42, stargaze_focus)
-	var desired_distance: float = lerpf(target_distance, 0.35, stargaze_focus)
+
+	# Base framing: cozy over-shoulder firelight view while resting, lifted clear of hood when stargazing
+	var idle_height: float = 1.38 if is_resting else target_height
+	var idle_x: float = 0.52 if is_resting else 0.0
+	var idle_dist: float = 2.8 if is_resting else target_distance
+	var star_height: float = 2.05 if is_resting else 2.10
+	var star_x: float = 0.45 if is_resting else 0.42
+	var star_dist: float = 0.42 if is_resting else 0.35
+
+	var desired_height: float = lerpf(idle_height, star_height, stargaze_focus)
+	var desired_x: float = lerpf(idle_x, star_x, stargaze_focus)
+	var desired_distance: float = lerpf(idle_dist, star_dist, stargaze_focus)
+
+	# Deterministic ground-clearance clamp: camera NEVER dips below +0.68m above feet when tilting skyward
+	if desired_pitch > 2.0:
+		var sin_up: float = sin(deg_to_rad(desired_pitch))
+		var min_cam_y: float = 0.68
+		if desired_height - desired_distance * sin_up < min_cam_y:
+			var max_safe_dist: float = maxf((desired_height - min_cam_y) / maxf(sin_up, 0.001), 0.42)
+			desired_distance = minf(desired_distance, max_safe_dist)
 
 	position.x = lerpf(position.x, desired_x, alpha)
 	position.y = lerpf(position.y, desired_height, alpha)

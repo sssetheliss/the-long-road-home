@@ -1,17 +1,64 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/interactables/hearthstone.gd" id="1_hearth"]
+[ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/hearthstone_ring.obj" id="2_ring"]
+[ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/hearthstone_logs.obj" id="3_logs"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/aerial_rocks_04/albedo.jpg" id="4_rock_alb"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/bark_brown_02/albedo.jpg" id="5_bark_alb"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_hearth"]
-radius = 2.8
+radius = 3.0
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hearth"]
-albedo_color = Color(0.20, 0.20, 0.21, 1)
-roughness = 0.90
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone_ring"]
+albedo_color = Color(0.38, 0.39, 0.41, 1)
+albedo_texture = ExtResource("4_rock_alb")
+roughness = 0.94
+uv1_triplanar = true
+uv1_scale = Vector3(0.55, 0.55, 0.55)
 
-[sub_resource type="TorusMesh" id="TorusMesh_ring"]
-inner_radius = 0.55
-outer_radius = 0.92
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_charred_logs"]
+albedo_color = Color(0.18, 0.14, 0.11, 1)
+albedo_texture = ExtResource("5_bark_alb")
+roughness = 0.96
+uv1_triplanar = true
+uv1_scale = Vector3(0.85, 0.85, 0.85)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_embers"]
+albedo_color = Color(0.08, 0.05, 0.04, 1)
+roughness = 0.98
+emission_enabled = true
+emission = Color(1, 0.36, 0.08, 1)
+emission_energy_multiplier = 1.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_embers"]
+top_radius = 0.62
+bottom_radius = 0.66
+height = 0.08
+radial_segments = 14
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparks"]
+emission_shape = 1
+emission_sphere_radius = 0.42
+direction = Vector3(0, 1, 0)
+spread = 24.0
+initial_velocity_min = 0.25
+initial_velocity_max = 0.65
+gravity = Vector3(0, 0.45, 0)
+scale_min = 0.5
+scale_max = 1.15
+color = Color(1, 0.58, 0.2, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spark"]
+shading_mode = 0
+albedo_color = Color(1, 0.62, 0.22, 1)
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="QuadMesh_spark"]
+material = SubResource("StandardMaterial3D_spark")
+size = Vector2(0.045, 0.045)
 
 [node name="Hearthstone" type="Area3D" groups=["interactable"]]
 collision_layer = 1
@@ -22,10 +69,32 @@ script = ExtResource("1_hearth")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 shape = SubResource("SphereShape3D_hearth")
 
-[node name="RingMesh" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.45, 0, 0, 0, 1, 0, 0.14, 0)
-material_override = SubResource("StandardMaterial3D_hearth")
-mesh = SubResource("TorusMesh_ring")
+[node name="StoneRingMesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_stone_ring")
+mesh = ExtResource("2_ring")
+
+[node name="CharredLogsMesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("StandardMaterial3D_charred_logs")
+mesh = ExtResource("3_logs")
+
+[node name="EmberBedMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+material_override = SubResource("StandardMaterial3D_embers")
+mesh = SubResource("CylinderMesh_embers")
+
+[node name="EmberLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+light_color = Color(1, 0.56, 0.22, 1)
+light_energy = 0.85
+omni_range = 7.5
+omni_attenuation = 1.5
+
+[node name="EmberParticles" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 0)
+amount = 22
+lifetime = 2.4
+process_material = SubResource("ParticleProcessMaterial_sparks")
+draw_pass_1 = SubResource("QuadMesh_spark")
 
 [node name="SeatMarker" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 1.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 1.65)

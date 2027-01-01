@@ -125,6 +125,20 @@ func _test_look_to_the_stars() -> void:
 	_assert_true(rig.stargaze_focus < 0.02, "Stargaze focus relaxes back near 0.0 (got %.3f)" % rig.stargaze_focus)
 	_assert_near(cam.fov, rig.base_fov, 0.6, "FOV relaxes back to base_fov after release")
 
+	# Verify camera never dips below +0.60m when tilting skyward (standing & resting)
+	rig.pitch_deg = 75.0
+	rig.set_resting_mode(false)
+	for _i in range(60):
+		rig.step_camera(0.05)
+	var cam_y_standing: float = rig.position.y - arm.spring_length * sin(rig.rotation.x)
+	_assert_true(cam_y_standing >= 0.60, "Standing +75 deg camera stays above ground (y=%.2f)" % cam_y_standing)
+
+	rig.set_resting_mode(true)
+	for _i in range(60):
+		rig.step_camera(0.05)
+	var cam_y_resting: float = rig.position.y - arm.spring_length * sin(rig.rotation.x)
+	_assert_true(cam_y_resting >= 0.60, "Resting +75 deg camera stays above ground (y=%.2f)" % cam_y_resting)
+
 	traveler.free()
 
 

@@ -14,12 +14,12 @@ const PASSIVE_DRIFT_CYCLES_PER_SEC: float = 1.0 / 2400.0
 # Walking forward carries the sky smoothly through starlight, pale dawn, bleak day, dusk, and deep night.
 const PROGRESS_KEYS: Array = [
 	[0.0, 0.14],     # Barrow start: deep starlight pre-dawn
-	[720.0, 0.23],   # Enter Sunken Pines: gradual pale dawn (no jump!)
-	[1450.0, 0.48],  # Mid Sunken Pines: bleak overcast northern day
-	[1870.0, 0.78],  # Enter Standing Stones: deepening dusk
+	[720.0, 0.22],   # Enter Sunken Pines: gradual pale dawn (no jump!)
+	[1350.0, 0.44],  # Mid Sunken Pines: bleak overcast northern day
+	[1870.0, 0.82],  # Enter Standing Stones: deepening dusk
 	[2600.0, 0.98],  # Standing Stones: pitch starry night
 	[3400.0, 1.27],  # Enter Silent Hamlet: ash-grey dawn
-	[4320.0, 1.74],  # Hamlet exit / Mire approach: twilight
+	[4320.0, 1.76],  # Hamlet exit / Mire approach: twilight
 	[5150.0, 1.97],  # Bone Causeway: deep starry night over mirror water
 	[6200.0, 2.12],  # High Ridge: starlit pre-dawn
 	[7630.0, 2.24],  # Threshold Home: first warm dawn
@@ -29,6 +29,7 @@ var cycle_duration_seconds: float = DEFAULT_CYCLE_DURATION
 var time_of_day: float = 0.14
 var time_scale: float = 1.0
 var stargaze_focus: float = 0.0
+var is_resting_at_hearth: bool = false
 var active_region_index: int = 0
 var anchor_enabled: bool = true
 var anchor_target_time: float = 0.14
@@ -39,6 +40,7 @@ var monotonic_total_cycles: float = 0.14
 var current_phase: String = "night"
 
 var _realtime_offset: float = 0.0
+var _rest_fog_clear: float = 0.0
 var _world_env: WorldEnvironment = null
 var _sun_light: DirectionalLight3D = null
 var _star_light: DirectionalLight3D = null
@@ -220,6 +222,8 @@ func compute_lighting_state(t: float, region_dict: Dictionary) -> Dictionary:
 	var fog_color: Color = base_fog_color.lerp(night_fog_color, night_factor * 0.72)
 
 	var fog_density: float = lerpf(base_fog_density, base_fog_density * 1.15, night_factor)
+	# Ease fog gently while resting at a campfire or stargazing so stars & pines frame cleanly
+	fog_density *= lerpf(1.0, 0.62, _rest_fog_clear)
 	var volumetric_fog_density: float = clampf(fog_density * 0.85, 0.004, 0.045)
 
 	var sun_color: Color = Color(0.76, 0.80, 0.86).lerp(Color(0.96, 0.72, 0.48), horizon_warmth * twilight_factor)
@@ -254,11 +258,20 @@ func advance_time(raw_delta: float) -> void:
 	if dt <= 0.0:
 		return
 
+	var target_clear: float = 1.0 if (is_resting_at_hearth or stargaze_focus > 0.5) else 0.0
+	_rest_fog_clear = lerpf(_rest_fog_clear, target_clear, 1.0 - exp(-1.2 * dt))
+
 	if progress_driven:
-		# Slow forward-only real-time drift (6x faster while seated at a Hearthstone)
-		_realtime_offset += dt * time_scale * PASSIVE_DRIFT_CYCLES_PER_SEC
+		# When seated by a Hearthstone during overcast daylight, smoothly roll dusk into starry night
+		if is_resting_at_hearth and compute_night_factor(time_of_day) < 0.94:
+			_realtime_offset += 0.048 * dt
+		elif is_resting_at_hearth:
+			_realtime_offset += 0.002 * dt
+		else:
+			_realtime_offset += dt * time_scale * PASSIVE_DRIFT_CYCLES_PER_SEC
 		var target_total: float = progress_to_cycles(max_progress_m) + _realtime_offset
-		var eased: float = lerpf(monotonic_total_cycles, target_total, 1.0 - exp(-0.35 * dt))
+		var ease_rate: float = 1.8 if is_resting_at_hearth else 0.35
+		var eased: float = lerpf(monotonic_total_cycles, target_total, 1.0 - exp(-ease_rate * dt))
 		# Guarantee strictly monotonic forward motion
 		monotonic_total_cycles = maxf(monotonic_total_cycles, eased)
 		time_of_day = wrap_time(monotonic_total_cycles)
@@ -297,6 +310,11 @@ func set_region_anchor(region_index: int) -> void:
 
 func set_stargaze_focus(focus: float) -> void:
 	stargaze_focus = clampf(focus, 0.0, 1.0)
+	_apply_to_bound_environment(0.05)
+
+
+func set_resting_at_hearth(resting: bool) -> void:
+	is_resting_at_hearth = resting
 	_apply_to_bound_environment(0.05)
 
 
