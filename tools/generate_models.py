@@ -175,121 +175,156 @@ def fbm2(x: np.ndarray, y: np.ndarray, seed: int = 0) -> np.ndarray:
     return np.clip(acc, 0.0, 1.0)
 
 
+def _decode_jpg_rgb(path: Path, w: int, h: int) -> np.ndarray | None:
+    """Decode image via ffmpeg raw RGB pipe (no Pillow dependency)."""
+    import subprocess
+    if not path.exists():
+        return None
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-i", str(path),
+                "-vf", f"scale={w}:{h}",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+            ],
+            capture_output=True, check=True,
+        )
+        arr = np.frombuffer(proc.stdout, dtype=np.uint8)
+        if arr.size == w * h * 3:
+            return arr.reshape((h, w, 3)).astype(np.float32) / 255.0
+    except Exception:
+        return None
+    return None
+
+
 def generate_runestone_u240_textures() -> None:
-    """Create Uppland Runestone U 240 (Lingsberg)-inspired carved Nordic granite textures."""
+    """Create Uppland Runestone U 240 (Lingsberg)-inspired carved weathered Nordic granite."""
     W, H = 512, 1024
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     u = xx / float(W - 1)   # 0..1 across width
     v = yy / float(H - 1)   # 0 (top) .. 1 (bottom)
 
-    # Weathered Nordic grey-brown lichen granite base
     grain_lo = fbm2(u * 3.0, v * 5.0, seed=240)
     grain_hi = fbm2(u * 14.0, v * 22.0, seed=241)
-    lichen = np.clip((fbm2(u * 6.5, v * 9.5, seed=242) - 0.58) * 3.2, 0.0, 1.0)
+    lichen = np.clip((fbm2(u * 7.5, v * 11.5, seed=242) - 0.60) * 3.4, 0.0, 1.0)
+    crack_field = np.abs(fbm2(u * 4.5, v * 8.0, seed=245) - 0.5)
+    cracks = np.clip(1.0 - crack_field * 26.0, 0.0, 1.0) * 0.45
 
-    stone = 0.24 + grain_lo * 0.14 + (grain_hi - 0.5) * 0.08
-    r = stone * 1.00 + lichen * 0.05
-    g = stone * 0.99 + lichen * 0.08
-    b = stone * 0.95 + lichen * 0.02
+    # Blend real Poly Haven scanned granite texture when available
+    rock_alb = _decode_jpg_rgb(ROOT / "assets_cc0" / "textures" / "aerial_rocks_04" / "albedo.jpg", W, H)
+    rock_nor = _decode_jpg_rgb(ROOT / "assets_cc0" / "textures" / "aerial_rocks_04" / "normal.jpg", W, H)
+    if rock_alb is not None:
+        r = rock_alb[:, :, 0] * 0.56 + (grain_hi - 0.5) * 0.05
+        g = rock_alb[:, :, 1] * 0.55 + (grain_hi - 0.5) * 0.05
+        b = rock_alb[:, :, 2] * 0.53 + (grain_hi - 0.5) * 0.04
+    else:
+        stone = 0.14 + grain_lo * 0.11 + (grain_hi - 0.5) * 0.06
+        r, g, b = stone * 1.00, stone * 0.99, stone * 0.95
+
+    # Pale yellow-green lichen patches + dark damp mossy base
+    r = r * (1.0 - lichen * 0.25) + lichen * 0.22
+    g = g * (1.0 - lichen * 0.20) + lichen * 0.24
+    b = b * (1.0 - lichen * 0.30) + lichen * 0.14
+    moss = np.clip((v - 0.72) / 0.28, 0.0, 1.0) * (0.45 + 0.55 * grain_lo)
+    r *= (1.0 - moss * 0.52)
+    g *= (1.0 - moss * 0.38)
+    b *= (1.0 - moss * 0.56)
+
+    # Fine dark weathering cracks
+    r *= (1.0 - cracks * 0.55)
+    g *= (1.0 - cracks * 0.55)
+    b *= (1.0 - cracks * 0.55)
 
     # Carved U 240 motif: looping outer serpent band arching over the slab + central ring cross
-    px = (u - 0.5) * 2.0        # -1..1
-    py = (0.5 - v) * 2.0        # +1 top .. -1 bottom
+    px = (u - 0.5) * 2.0
+    py = (0.5 - v) * 2.0
 
-    # Elliptical arch band (runeband)
     arch_r = np.sqrt((px / 0.72) ** 2 + ((py + 0.08) / 0.86) ** 2)
     band_outer = np.abs(arch_r - 0.90)
     band_inner = np.abs(arch_r - 0.74)
     in_band_zone = (py > -0.78)
-    edge_groove = ((band_outer < 0.026) | (band_inner < 0.022)) & in_band_zone
+    edge_groove = ((band_outer < 0.025) | (band_inner < 0.022)) & in_band_zone
 
-    # Stylized radial rune strokes inside the arch band (Elder/Younger Futhark inspired)
     angle = np.arctan2(py + 0.08, px)
     inside_band = (arch_r > 0.74) & (arch_r < 0.90) & in_band_zone
-    stave = np.abs(np.sin(angle * 19.0)) < 0.16
-    branch = np.abs(np.sin(angle * 19.0 + (arch_r - 0.82) * 18.0)) < 0.14
+    stave = np.abs(np.sin(angle * 19.0)) < 0.15
+    branch = np.abs(np.sin(angle * 19.0 + (arch_r - 0.82) * 18.0)) < 0.13
     runes = inside_band & (stave | branch)
 
-    # Lower intertwined knot loop near base
     knot_d = np.abs(np.sqrt((px * 1.8) ** 2 + ((py + 0.60) * 3.0) ** 2) - 0.34)
     knot_d2 = np.abs(np.sqrt(((px - 0.16) * 2.4) ** 2 + ((py + 0.62) * 3.5) ** 2) - 0.25)
     knot_d3 = np.abs(np.sqrt(((px + 0.16) * 2.4) ** 2 + ((py + 0.62) * 3.5) ** 2) - 0.25)
-    knot = (knot_d < 0.032) | (knot_d2 < 0.026) | (knot_d3 < 0.026)
+    knot = (knot_d < 0.030) | (knot_d2 < 0.024) | (knot_d3 < 0.024)
 
-    # Central ringed Christian-Nordic cross (characteristic of Lingsberg U 240)
     cx = px
     cy = py - 0.12
     cross_arm_v = (np.abs(cx) < 0.068) & (np.abs(cy) < 0.42)
     cross_arm_h = (np.abs(cy) < 0.068) & (np.abs(cx) < 0.34)
-    cross_ring = np.abs(np.sqrt(cx * cx + cy * cy) - 0.23) < 0.032
-    cross_fill = cross_arm_v | cross_arm_h | cross_ring
-    # Carve outline border of the cross slightly deeper
+    cross_ring = np.abs(np.sqrt(cx * cx + cy * cy) - 0.23) < 0.030
     cross_border = (
-        ((np.abs(np.abs(cx) - 0.068) < 0.018) & (np.abs(cy) < 0.43))
-        | ((np.abs(np.abs(cy) - 0.068) < 0.018) & (np.abs(cx) < 0.35))
+        ((np.abs(np.abs(cx) - 0.068) < 0.017) & (np.abs(cy) < 0.43))
+        | ((np.abs(np.abs(cy) - 0.068) < 0.017) & (np.abs(cx) < 0.35))
         | cross_ring
     )
 
     groove = (edge_groove | runes | knot | cross_border).astype(np.float32)
-    # Soften carved edges slightly
-    groove = np.clip(groove * 0.85 + 0.15 * np.roll(groove, 1, axis=0) + 0.15 * np.roll(groove, 1, axis=1), 0.0, 1.0)
-    # Fade carving smoothly around back/bottom edges
-    face_mask = np.clip(1.0 - np.maximum(np.abs(px) - 0.86, 0.0) * 6.0, 0.0, 1.0)
-    groove *= face_mask
+    groove = np.clip(groove * 0.85 + 0.12 * np.roll(groove, 1, axis=0) + 0.12 * np.roll(groove, 1, axis=1), 0.0, 1.0)
+    # Weather-wear breaks so lines look authentically centuries-old
+    wear = np.clip(0.58 + 0.55 * grain_lo, 0.35, 1.0)
+    face_mask = np.clip(1.0 - np.maximum(np.abs(px) - 0.84, 0.0) * 6.0, 0.0, 1.0)
+    groove *= face_mask * wear
 
-    # Traditional weathered dark ochre/iron-oxide shadow inside carved grooves (subtle red-brown like real Uppland stones)
-    r = r * (1.0 - groove * 0.35) + groove * (0.28 + cross_fill.astype(np.float32) * 0.02)
-    g = g * (1.0 - groove * 0.48) + groove * 0.11
-    b = b * (1.0 - groove * 0.52) + groove * 0.09
+    # Deep dark chisel shadow + subtle traditional aged iron-ochre trace
+    r = r * (1.0 - groove * 0.58) + groove * 0.16
+    g = g * (1.0 - groove * 0.68) + groove * 0.065
+    b = b * (1.0 - groove * 0.72) + groove * 0.055
 
     albedo = np.stack([np.clip(r, 0, 1), np.clip(g, 0, 1), np.clip(b, 0, 1)], axis=2)
     write_png(RUNE_TEX_DIR / "albedo.png", (albedo * 255).astype(np.uint8))
 
-    # Tangent-space normal map from stone height - carved groove depth
-    height = grain_lo * 0.45 + grain_hi * 0.35 - groove * 0.95
-    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 3.8
-    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 3.8
+    height = grain_lo * 0.45 + grain_hi * 0.35 - cracks * 0.55 - groove * 1.15
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 4.2
+    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 4.2
     nx, ny, nz = -dx, -dy, np.ones_like(height)
+    if rock_nor is not None:
+        nx += (rock_nor[:, :, 0] * 2.0 - 1.0) * 0.75
+        ny += (rock_nor[:, :, 1] * 2.0 - 1.0) * 0.75
     ln = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
     normal = np.stack([nx / ln * 0.5 + 0.5, ny / ln * 0.5 + 0.5, nz / ln * 0.5 + 0.5], axis=2)
     write_png(RUNE_TEX_DIR / "normal.png", (np.clip(normal, 0, 1) * 255).astype(np.uint8))
 
-    # Emission mask for subtle silver groove shimmer once waystone is awakened
     write_png(RUNE_TEX_DIR / "emission_mask.png", (np.clip(groove, 0, 1) * 255).astype(np.uint8))
 
 
 def build_runestone_u240() -> None:
-    """Tall tapering Uppland-style granite slab (~2.45m tall) on low weathered base."""
+    """Rugged asymmetrical tapering Uppland granite slab (~2.48m tall)."""
     ob = ObjBuilder()
-    # Levels: (y, half_width, half_depth, x_skew)
     levels = [
-        (-0.25, 0.72, 0.34, 0.00),
-        (0.18, 0.68, 0.30, 0.01),
-        (0.75, 0.62, 0.25, 0.03),
-        (1.38, 0.54, 0.22, 0.02),
-        (1.92, 0.44, 0.19, -0.01),
-        (2.26, 0.30, 0.15, -0.02),
-        (2.48, 0.12, 0.09, -0.01),
+        (-0.28, 0.74, 0.34, 0.00),
+        (0.18, 0.70, 0.30, 0.02),
+        (0.75, 0.64, 0.24, 0.05),
+        (1.36, 0.56, 0.21, 0.02),
+        (1.88, 0.43, 0.18, -0.04),  # notched weathered shoulder
+        (2.24, 0.29, 0.15, -0.06),
+        (2.48, 0.14, 0.10, -0.03),
     ]
-    # Build rounded octagonal cross-section with front face (+Z) planar UV 0..1
-    # Order clockwise when viewed from above so outward normals point cleanly away
-    segs = 12
+    segs = 14
     ring_ids = []
     for li, (y, hw, hd, x_skew) in enumerate(levels):
         v = 1.0 - (li / (len(levels) - 1))
         row = []
         for s in range(segs + 1):
             a = (s / segs) * math.tau
-            # Squarish super-ellipse slab silhouette
             ca = math.cos(a)
             sa = math.sin(a)
-            x = math.copysign(abs(sa) ** 0.72, sa) * hw + x_skew
-            z = math.copysign(abs(ca) ** 0.62, ca) * hd
-            # Subtle organic rock chipping
-            chip = 0.025 * math.sin(a * 5.0 + y * 3.1) + 0.015 * math.cos(a * 3.0 - y * 4.4)
+            x = math.copysign(abs(sa) ** 0.74, sa) * hw + x_skew
+            z = math.copysign(abs(ca) ** 0.60, ca) * hd
+            # Rugged hand-split granite edge chipping (keep front face flatter for crisp carving)
+            front_flat = 0.25 if ca > 0.3 else 1.0
+            chip = (0.042 * math.sin(a * 5.0 + y * 3.1) + 0.024 * math.cos(a * 7.0 - y * 4.4)) * front_flat
             x += chip
             z += chip * 0.55
-            # Map front face (+Z) cleanly across U in [0, 1]
             u = 0.5 + (x / (hw * 2.1 + 0.001))
             u = max(0.02, min(0.98, u))
             row.append(ob.add_v(x, y, z, u, v))
@@ -299,7 +334,7 @@ def build_runestone_u240() -> None:
         for s in range(segs):
             ob.add_quad(ring_ids[li][s], ring_ids[li][s + 1], ring_ids[li + 1][s + 1], ring_ids[li + 1][s])
 
-    apex = ob.add_v(-0.01, 2.55, 0.0, 0.5, 0.0)
+    apex = ob.add_v(-0.02, 2.58, -0.01, 0.5, 0.0)
     top_row = ring_ids[-1]
     for s in range(segs):
         ob.add_tri(top_row[s], top_row[s + 1], apex)

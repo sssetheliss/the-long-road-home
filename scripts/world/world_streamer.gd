@@ -22,6 +22,9 @@ func _process(_delta: float) -> void:
 	var traveler: Node3D = get_parent().get_node_or_null("Traveler") as Node3D if get_parent() != null else null
 	if traveler != null and _loaded_regions.has(active_region_index):
 		_check_region_transition(traveler.global_position)
+		var tod: Node = get_node_or_null("/root/TimeOfDayManager")
+		if tod != null and tod.has_method("update_traveler_progress"):
+			tod.update_traveler_progress(get_traveler_road_progress_m(traveler.global_position), active_region_index, false)
 
 
 func _load_region_paths() -> void:
@@ -120,6 +123,52 @@ func stream_around(index: int) -> RegionRoot:
 	return active_node
 
 
+func get_region_start_distance(index: int) -> float:
+	var dist: float = 0.0
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and gs.regions_data is Array:
+		for i in range(mini(index, gs.regions_data.size())):
+			dist += float((gs.regions_data[i] as Dictionary).get("length_m", 0.0))
+	return dist
+
+
+func get_traveler_road_progress_m(traveler_world_pos: Vector3) -> float:
+	var base: float = get_region_start_distance(active_region_index)
+	var cur: RegionRoot = _loaded_regions.get(active_region_index, null) as RegionRoot
+	if cur == null:
+		return base
+	var path: Path3D = cur.get_road_path()
+	if path == null or path.curve == null:
+		return base
+	var local_pt: Vector3 = traveler_world_pos - cur.transform.origin
+	return base + path.curve.get_closest_offset(local_pt)
+
+
+func get_region_first_perch_world(index: int) -> Dictionary:
+	if index < 0 or index >= _region_paths.size():
+		return {"valid": false, "pos": Vector3.ZERO}
+	if _loaded_regions.has(index):
+		var loaded: RegionRoot = _loaded_regions[index] as RegionRoot
+		var ps: Array[Vector3] = loaded.get_perch_world_positions()
+		if not ps.is_empty():
+			return {"valid": true, "pos": ps[0]}
+	var packed: PackedScene = load(_region_paths[index]) as PackedScene
+	if packed != null:
+		var temp: RegionRoot = packed.instantiate() as RegionRoot
+		if temp != null:
+			var local_perches: Node = temp.get_node_or_null("Perches")
+			var first_pos: Vector3 = Vector3.ZERO
+			var ok: bool = false
+			if local_perches != null and local_perches.get_child_count() > 0:
+				var m: Marker3D = local_perches.get_child(0) as Marker3D
+				if m != null:
+					first_pos = get_region_transform(index).origin + m.position
+					ok = true
+			temp.free()
+			return {"valid": ok, "pos": first_pos}
+	return {"valid": false, "pos": Vector3.ZERO}
+
+
 func warp_to_region(index: int, traveler: Node3D = null) -> Vector3:
 	var node: RegionRoot = stream_around(index)
 	var spawn_pos: Vector3 = Vector3(0.0, 1.05, 0.0)
@@ -143,7 +192,27 @@ func warp_to_region(index: int, traveler: Node3D = null) -> Vector3:
 		var cam_pivot: CameraRig = traveler.get_node_or_null("CameraPivot") as CameraRig
 		if cam_pivot != null:
 			cam_pivot.yaw_rad = 0.0
+	if is_inside_tree():
+		var tod: Node = get_node_or_null("/root/TimeOfDayManager")
+		if tod != null and tod.has_method("update_traveler_progress"):
+			tod.update_traveler_progress(get_region_start_distance(index), index, true)
+		var parent: Node = get_parent()
+		if parent != null and node != null:
+			var raven: RavenGuide = parent.get_node_or_null("RavenGuide") as RavenGuide
+			if raven != null and not node.enable_circling_raven:
+				var perches: Array[Vector3] = node.get_perch_world_positions()
+				if not perches.is_empty():
+					raven.set_perch_points(perches)
+				_assign_next_perch(raven, index)
 	return spawn_pos
+
+
+func _assign_next_perch(raven: RavenGuide, index: int) -> void:
+	var nxt: Dictionary = get_region_first_perch_world(index + 1)
+	if bool(nxt["valid"]):
+		raven.set_next_region_perch(nxt["pos"] as Vector3)
+	else:
+		raven.clear_next_region_perch()
 
 
 func _request_region_threaded(index: int) -> void:
@@ -249,4 +318,5 @@ func _sync_subsystems_for_region(index: int, node: RegionRoot) -> void:
 			else:
 				var perches: Array[Vector3] = node.get_perch_world_positions()
 				if not perches.is_empty():
-					raven.set_perch_points(perches)
+					raven.accept_region_handoff(perches)
+				_assign_next_perch(raven, index)

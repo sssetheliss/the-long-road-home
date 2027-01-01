@@ -6,21 +6,48 @@ signal phase_changed(phase_name: String)
 const DEFAULT_CYCLE_DURATION: float = 840.0
 const MAX_DELTA: float = 0.1
 const ANCHOR_PULL_RATE: float = 0.014
+const FOG_BLEND_HALF_WIDTH_M: float = 95.0
+const TOTAL_ROAD_LENGTH_M: float = 7630.0
+const PASSIVE_DRIFT_CYCLES_PER_SEC: float = 1.0 / 2400.0
+
+# Continuous monotonic journey timeline: (distance_m, total_cycles).
+# Walking forward carries the sky smoothly through starlight, pale dawn, bleak day, dusk, and deep night.
+const PROGRESS_KEYS: Array = [
+	[0.0, 0.14],     # Barrow start: deep starlight pre-dawn
+	[720.0, 0.23],   # Enter Sunken Pines: gradual pale dawn (no jump!)
+	[1450.0, 0.48],  # Mid Sunken Pines: bleak overcast northern day
+	[1870.0, 0.78],  # Enter Standing Stones: deepening dusk
+	[2600.0, 0.98],  # Standing Stones: pitch starry night
+	[3400.0, 1.27],  # Enter Silent Hamlet: ash-grey dawn
+	[4320.0, 1.74],  # Hamlet exit / Mire approach: twilight
+	[5150.0, 1.97],  # Bone Causeway: deep starry night over mirror water
+	[6200.0, 2.12],  # High Ridge: starlit pre-dawn
+	[7630.0, 2.24],  # Threshold Home: first warm dawn
+]
 
 var cycle_duration_seconds: float = DEFAULT_CYCLE_DURATION
-var time_of_day: float = 0.15
+var time_of_day: float = 0.14
 var time_scale: float = 1.0
 var stargaze_focus: float = 0.0
 var active_region_index: int = 0
 var anchor_enabled: bool = true
-var anchor_target_time: float = 0.16
-var current_phase: String = "dawn"
+var anchor_target_time: float = 0.14
+var progress_driven: bool = false
+var current_progress_m: float = 0.0
+var max_progress_m: float = 0.0
+var monotonic_total_cycles: float = 0.14
+var current_phase: String = "night"
 
+var _realtime_offset: float = 0.0
 var _world_env: WorldEnvironment = null
 var _sun_light: DirectionalLight3D = null
 var _star_light: DirectionalLight3D = null
 var _star_rotation_rad: float = 0.0
 var _last_emitted_phase: String = ""
+var _smooth_fog_density: float = -1.0
+var _smooth_vol_density: float = -1.0
+var _smooth_fog_color: Color = Color(0.035, 0.048, 0.075)
+var _fog_initialized: bool = false
 
 
 func _ready() -> void:
@@ -82,6 +109,88 @@ static func compute_phase_name(t: float) -> String:
 	return "dusk"
 
 
+static func progress_to_cycles(progress_m: float) -> float:
+	var d: float = clampf(progress_m, 0.0, TOTAL_ROAD_LENGTH_M)
+	for i in range(PROGRESS_KEYS.size() - 1):
+		var p0: Array = PROGRESS_KEYS[i]
+		var p1: Array = PROGRESS_KEYS[i + 1]
+		var d0: float = float(p0[0])
+		var d1: float = float(p1[0])
+		if d <= d1:
+			var t: float = clampf((d - d0) / maxf(d1 - d0, 0.001), 0.0, 1.0)
+			return lerpf(float(p0[1]), float(p1[1]), t)
+	return float(PROGRESS_KEYS[PROGRESS_KEYS.size() - 1][1])
+
+
+func update_traveler_progress(progress_m: float, region_idx: int, snap: bool = false) -> void:
+	progress_driven = true
+	active_region_index = clampi(region_idx, 0, 6)
+	current_progress_m = clampf(progress_m, 0.0, TOTAL_ROAD_LENGTH_M)
+	if snap:
+		max_progress_m = current_progress_m
+		_realtime_offset = 0.0
+		monotonic_total_cycles = progress_to_cycles(max_progress_m)
+		time_of_day = wrap_time(monotonic_total_cycles)
+		_star_rotation_rad = time_of_day * TAU
+		_fog_initialized = false
+	elif current_progress_m > max_progress_m:
+		# Strictly monotonic high-water mark: walking backwards NEVER rewinds time!
+		max_progress_m = current_progress_m
+	_emit_and_apply(0.016)
+
+
+func compute_blended_fog(progress_m: float, regions_override: Array = []) -> Dictionary:
+	var regions: Array = regions_override
+	if regions.is_empty():
+		var gs: Node = _get_game_state()
+		if gs != null and gs.regions_data is Array:
+			regions = gs.regions_data
+	if regions.is_empty():
+		return {"fog_density": 0.014, "fog_color": Color(0.24, 0.28, 0.32)}
+
+	var p: float = clampf(progress_m, 0.0, TOTAL_ROAD_LENGTH_M)
+	var cursor: float = 0.0
+	var cur_idx: int = regions.size() - 1
+	var seam_start: float = 0.0
+	var seam_end: float = 0.0
+	for i in range(regions.size()):
+		var len_m: float = float((regions[i] as Dictionary).get("length_m", 1000.0))
+		if p < cursor + len_m or i == regions.size() - 1:
+			cur_idx = i
+			seam_start = cursor
+			seam_end = cursor + len_m
+			break
+		cursor += len_m
+
+	var cur_d: Dictionary = regions[cur_idx]
+	var cur_dens: float = float(cur_d.get("fog_density", 0.014))
+	var cur_col: Color = Color.from_string(String(cur_d.get("fog_color", "#3d4652")), Color(0.24, 0.28, 0.32))
+
+	# Smoothstep across +/- FOG_BLEND_HALF_WIDTH_M around exit seam
+	if cur_idx + 1 < regions.size() and p >= seam_end - FOG_BLEND_HALF_WIDTH_M:
+		var next_d: Dictionary = regions[cur_idx + 1]
+		var next_dens: float = float(next_d.get("fog_density", cur_dens))
+		var next_col: Color = Color.from_string(String(next_d.get("fog_color", "#3d4652")), cur_col)
+		var alpha: float = smoothstep(seam_end - FOG_BLEND_HALF_WIDTH_M, seam_end + FOG_BLEND_HALF_WIDTH_M, p)
+		return {
+			"fog_density": lerpf(cur_dens, next_dens, alpha),
+			"fog_color": cur_col.lerp(next_col, alpha),
+		}
+
+	# Smoothstep across +/- FOG_BLEND_HALF_WIDTH_M around entry seam
+	if cur_idx > 0 and p <= seam_start + FOG_BLEND_HALF_WIDTH_M:
+		var prev_d: Dictionary = regions[cur_idx - 1]
+		var prev_dens: float = float(prev_d.get("fog_density", cur_dens))
+		var prev_col: Color = Color.from_string(String(prev_d.get("fog_color", "#3d4652")), cur_col)
+		var alpha: float = smoothstep(seam_start - FOG_BLEND_HALF_WIDTH_M, seam_start + FOG_BLEND_HALF_WIDTH_M, p)
+		return {
+			"fog_density": lerpf(prev_dens, cur_dens, alpha),
+			"fog_color": prev_col.lerp(cur_col, alpha),
+		}
+
+	return {"fog_density": cur_dens, "fog_color": cur_col}
+
+
 func compute_lighting_state(t: float, region_dict: Dictionary) -> Dictionary:
 	var ft: float = wrap_time(t)
 	var night_factor: float = compute_night_factor(ft)
@@ -95,27 +204,31 @@ func compute_lighting_state(t: float, region_dict: Dictionary) -> Dictionary:
 	var region_idx: int = int(region_dict.get("index", active_region_index))
 	var horizon_warmth: float = 0.0
 	if region_idx == 6:
-		# Reserve warm dawn horizon strictly for Region 7 (The Threshold Home).
 		var dawn_proximity: float = 1.0 - smoothstep(0.0, 0.16, absf(shortest_cycle_delta(ft, 0.24)))
 		horizon_warmth = clampf(dawn_proximity, 0.0, 1.0)
 
 	var base_fog_color: Color = Color(0.24, 0.28, 0.32)
 	if region_dict.has("fog_color"):
 		base_fog_color = Color.from_string(String(region_dict["fog_color"]), base_fog_color)
-	var night_fog_color: Color = Color(0.035, 0.048, 0.075)
+	var base_fog_density: float = float(region_dict.get("fog_density", 0.015))
+	if progress_driven:
+		var bf: Dictionary = compute_blended_fog(current_progress_m)
+		base_fog_density = float(bf["fog_density"])
+		base_fog_color = bf["fog_color"]
+
+	var night_fog_color: Color = Color(0.030, 0.042, 0.068)
 	var fog_color: Color = base_fog_color.lerp(night_fog_color, night_factor * 0.72)
 
-	var base_fog_density: float = float(region_dict.get("fog_density", 0.015))
-	var fog_density: float = lerpf(base_fog_density, base_fog_density * 1.18, night_factor)
+	var fog_density: float = lerpf(base_fog_density, base_fog_density * 1.15, night_factor)
 	var volumetric_fog_density: float = clampf(fog_density * 0.85, 0.004, 0.045)
 
 	var sun_color: Color = Color(0.76, 0.80, 0.86).lerp(Color(0.96, 0.72, 0.48), horizon_warmth * twilight_factor)
 	var sun_energy: float = day_factor * (0.28 + 0.78 * maxf(sun_elev_sin, 0.0))
 
 	var starlight_color: Color = Color(0.54, 0.66, 0.88)
-	var starlight_energy: float = night_factor * (0.19 + 0.05 * stargaze_focus)
+	var starlight_energy: float = night_factor * (0.21 + 0.05 * stargaze_focus)
 
-	var ambient_energy: float = lerpf(0.46, 0.18, night_factor)
+	var ambient_energy: float = lerpf(0.46, 0.19, night_factor)
 	var star_rot: float = wrap_time(ft) * TAU
 
 	return {
@@ -141,6 +254,18 @@ func advance_time(raw_delta: float) -> void:
 	if dt <= 0.0:
 		return
 
+	if progress_driven:
+		# Slow forward-only real-time drift (6x faster while seated at a Hearthstone)
+		_realtime_offset += dt * time_scale * PASSIVE_DRIFT_CYCLES_PER_SEC
+		var target_total: float = progress_to_cycles(max_progress_m) + _realtime_offset
+		var eased: float = lerpf(monotonic_total_cycles, target_total, 1.0 - exp(-0.35 * dt))
+		# Guarantee strictly monotonic forward motion
+		monotonic_total_cycles = maxf(monotonic_total_cycles, eased)
+		time_of_day = wrap_time(monotonic_total_cycles)
+		_star_rotation_rad = time_of_day * TAU
+		_emit_and_apply(dt)
+		return
+
 	var base_step: float = (dt * time_scale) / maxf(cycle_duration_seconds, 60.0)
 	var next_t: float = time_of_day + base_step
 
@@ -152,24 +277,27 @@ func advance_time(raw_delta: float) -> void:
 
 	time_of_day = wrap_time(next_t)
 	_star_rotation_rad = time_of_day * TAU
-	_emit_and_apply()
+	_emit_and_apply(dt)
 
 
 func set_time_of_day(t: float) -> void:
+	progress_driven = false
 	time_of_day = wrap_time(t)
+	monotonic_total_cycles = floorf(monotonic_total_cycles) + time_of_day
 	_star_rotation_rad = time_of_day * TAU
-	_emit_and_apply()
+	_emit_and_apply(0.05)
 
 
 func set_region_anchor(region_index: int) -> void:
 	active_region_index = clampi(region_index, 0, 6)
-	_sync_anchor_from_region(active_region_index)
-	_emit_and_apply()
+	if not progress_driven:
+		_sync_anchor_from_region(active_region_index)
+	_emit_and_apply(0.05)
 
 
 func set_stargaze_focus(focus: float) -> void:
 	stargaze_focus = clampf(focus, 0.0, 1.0)
-	_apply_to_bound_environment()
+	_apply_to_bound_environment(0.05)
 
 
 func bind_environment(world_env: WorldEnvironment, sun_light: DirectionalLight3D, star_light: DirectionalLight3D) -> void:
@@ -178,7 +306,8 @@ func bind_environment(world_env: WorldEnvironment, sun_light: DirectionalLight3D
 	_star_light = star_light
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	_apply_to_bound_environment()
+	_fog_initialized = false
+	_apply_to_bound_environment(0.05)
 
 
 func _sync_anchor_from_region(region_index: int) -> void:
@@ -191,17 +320,17 @@ func _sync_anchor_from_region(region_index: int) -> void:
 	anchor_target_time = wrap_time(time_of_day)
 
 
-func _emit_and_apply() -> void:
+func _emit_and_apply(dt: float) -> void:
 	var night_factor: float = compute_night_factor(time_of_day)
 	current_phase = compute_phase_name(time_of_day)
 	time_updated.emit(time_of_day, night_factor)
 	if current_phase != _last_emitted_phase:
 		_last_emitted_phase = current_phase
 		phase_changed.emit(current_phase)
-	_apply_to_bound_environment()
+	_apply_to_bound_environment(dt)
 
 
-func _apply_to_bound_environment() -> void:
+func _apply_to_bound_environment(dt: float) -> void:
 	if _world_env == null or _world_env.environment == null:
 		return
 
@@ -217,14 +346,29 @@ func _apply_to_bound_environment() -> void:
 		gamma_brightness = float(gs.settings.get("gamma_brightness", 1.0))
 
 	var state: Dictionary = compute_lighting_state(time_of_day, region_dict)
+	var target_fog_d: float = float(state["fog_density"])
+	var target_vol_d: float = float(state["volumetric_fog_density"])
+	var target_fog_c: Color = state["fog_color"]
+
+	if not _fog_initialized:
+		_smooth_fog_density = target_fog_d
+		_smooth_vol_density = target_vol_d
+		_smooth_fog_color = target_fog_c
+		_fog_initialized = true
+	else:
+		var f_blend: float = 1.0 - exp(-0.65 * maxf(dt, 0.001))
+		_smooth_fog_density = lerpf(_smooth_fog_density, target_fog_d, f_blend)
+		_smooth_vol_density = lerpf(_smooth_vol_density, target_vol_d, f_blend)
+		_smooth_fog_color = _smooth_fog_color.lerp(target_fog_c, f_blend)
+
 	var env: Environment = _world_env.environment
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.ambient_light_energy = float(state["ambient_energy"])
-	env.fog_light_color = state["fog_color"]
-	env.fog_density = float(state["fog_density"])
+	env.fog_light_color = _smooth_fog_color
+	env.fog_density = _smooth_fog_density
 	env.fog_sky_affect = 0.0
-	env.volumetric_fog_albedo = state["fog_color"]
-	env.volumetric_fog_density = float(state["volumetric_fog_density"])
+	env.volumetric_fog_albedo = _smooth_fog_color
+	env.volumetric_fog_density = _smooth_vol_density
 	env.volumetric_fog_sky_affect = 0.0
 	env.adjustment_enabled = true
 	env.adjustment_brightness = clampf(gamma_brightness, 0.6, 1.8)
@@ -235,7 +379,7 @@ func _apply_to_bound_environment() -> void:
 		mat.set_shader_parameter("u_constellation_mask", constellation_mask)
 		mat.set_shader_parameter("u_stargaze_focus", stargaze_focus)
 		mat.set_shader_parameter("u_star_rotation", float(state["star_rotation_rad"]))
-		mat.set_shader_parameter("u_fog_tint", state["fog_color"])
+		mat.set_shader_parameter("u_fog_tint", _smooth_fog_color)
 		mat.set_shader_parameter("u_horizon_warmth", float(state["horizon_warmth"]))
 
 	if _sun_light != null:
@@ -258,7 +402,7 @@ func _get_game_state() -> Node:
 
 
 func _on_constellation_unlocked(_id: int, _mask: int) -> void:
-	_apply_to_bound_environment()
+	_apply_to_bound_environment(0.05)
 
 
 func _on_region_changed(region_index: int) -> void:
@@ -266,4 +410,4 @@ func _on_region_changed(region_index: int) -> void:
 
 
 func _on_settings_changed() -> void:
-	_apply_to_bound_environment()
+	_apply_to_bound_environment(0.05)

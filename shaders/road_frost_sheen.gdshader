@@ -52,10 +52,13 @@ void fragment() {
 	rough = mix(rough, 0.30, frost_patch * 0.55);
 	rough += (pebble - 0.5) * 0.08;
 
-	// Subtle starlight grazing sheen so the worn path naturally reads in pitch darkness
+	// Subtle smooth circular starlight glint (no square cell blocks)
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.4);
-	float spark = smoothstep(0.88, 0.99, hash21(floor(uv * 42.0))) * frost_patch;
-	vec3 sheen = u_starlight_tint * (fresnel * (0.045 + damp_patch * 0.065) + spark * 0.10) * u_night_factor;
+	vec2 sp_cell = floor(uv * 64.0);
+	vec2 sp_f = fract(uv * 64.0) - 0.5;
+	float sp_rnd = hash21(sp_cell);
+	float spark = step(0.92, sp_rnd) * smoothstep(0.16, 0.02, length(sp_f)) * frost_patch;
+	vec3 sheen = u_starlight_tint * (fresnel * (0.042 + damp_patch * 0.055) + spark * 0.08) * u_night_factor;
 
 	ALBEDO = base_col;
 	NORMAL_MAP = texture(normal_tex, uv).rgb;

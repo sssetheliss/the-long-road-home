@@ -15,6 +15,9 @@ enum State { PERCHED, FLYING, CIRCLING }
 var state: State = State.PERCHED
 var perch_points: Array[Vector3] = []
 var current_perch_index: int = 0
+var next_region_perch: Vector3 = Vector3.ZERO
+var has_next_region_perch: bool = false
+var _flying_to_next_region: bool = false
 
 var _flight_from: Vector3 = Vector3.ZERO
 var _flight_to: Vector3 = Vector3.ZERO
@@ -51,22 +54,58 @@ func set_perch_points(points: Array[Vector3]) -> void:
 	perch_points = points.duplicate()
 	current_perch_index = 0
 	state = State.PERCHED
+	_flying_to_next_region = false
 	_flight_t = 0.0
 	if not perch_points.is_empty():
 		position = perch_points[0]
 		_reset_wings()
 
 
+func set_next_region_perch(pos: Vector3) -> void:
+	next_region_perch = pos
+	has_next_region_perch = true
+
+
+func clear_next_region_perch() -> void:
+	has_next_region_perch = false
+
+
+func is_flying_to_next_region() -> bool:
+	return state == State.FLYING and _flying_to_next_region
+
+
+func accept_region_handoff(points: Array[Vector3]) -> void:
+	# Smoothly swap perch list without snapping or freezing when already flying onto Perch_0
+	perch_points = points.duplicate()
+	current_perch_index = 0
+	if _flying_to_next_region and not perch_points.is_empty():
+		_flight_to = perch_points[0]
+		_flying_to_next_region = false
+	else:
+		state = State.PERCHED
+		_flying_to_next_region = false
+		_flight_t = 0.0
+		if not perch_points.is_empty():
+			position = perch_points[0]
+			_reset_wings()
+
+
 func advance_to_next_perch() -> bool:
-	if state == State.FLYING:
+	if state == State.FLYING or state == State.CIRCLING:
 		return false
 	_flight_from = position
 	if current_perch_index + 1 < perch_points.size():
 		current_perch_index += 1
 		_flight_to = perch_points[current_perch_index]
+		_flying_to_next_region = false
+	elif has_next_region_perch:
+		# Fly straight onto Region i+1's physical Perch_0 post (never stops in mid-air!)
+		_flight_to = next_region_perch
+		_flying_to_next_region = true
 	else:
-		# Graceful onward flight past the final perch so raven never stalls stationary before next region
-		_flight_to = position + Vector3(0.0, 5.5, -34.0)
+		# End of final region: circle gracefully overhead instead of hovering perched in air
+		start_circling(position + Vector3(0.0, 0.0, -18.0), 18.0, 12.0)
+		return true
 	var dist: float = _flight_from.distance_to(_flight_to)
 	_flight_duration = maxf(dist / maxf(flight_speed, 0.5), 0.35)
 	_flight_t = 0.0

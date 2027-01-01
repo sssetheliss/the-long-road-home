@@ -133,15 +133,15 @@ float angular_dist_to_segment(vec3 p, vec3 a, vec3 b) {
 
 float constellation_star(vec3 dir, vec3 s) {
 	float d = length(dir - normalize(s));
-	float core = smoothstep(0.0068, 0.0008, d);
-	float glow = exp(-d * d / 0.00012) * 0.34;
+	float core = smoothstep(0.0062, 0.0008, d);
+	float glow = exp(-d * d / 0.00009) * 0.28;
 	return core + glow;
 }
 
-// Whisper-thin gossamer silver constellation lines (subtle & mythic, never harsh neon beams)
+// Whisper-thin dim silver constellation lines (subtle & mythic)
 float constellation_edge(vec3 dir, vec3 a, vec3 b) {
 	float d = angular_dist_to_segment(dir, normalize(a), normalize(b));
-	return smoothstep(0.0022, 0.0004, d) * mix(0.14, 0.34, u_stargaze_focus);
+	return smoothstep(0.0017, 0.0003, d) * mix(0.045, 0.13, u_stargaze_focus);
 }
 
 vec3 eval_constellations(vec3 cel_dir, float intensity) {

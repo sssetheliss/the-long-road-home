@@ -68,8 +68,8 @@ func _perform_awaken(_traveler: Node, game_state_override: Node) -> void:
 	if _rune_mesh != null and _rune_mesh.material_override is StandardMaterial3D:
 		var mat: StandardMaterial3D = _rune_mesh.material_override as StandardMaterial3D
 		mat.emission_enabled = true
-		mat.emission = Color(0.76, 0.86, 1.0)
-		mat.emission_energy_multiplier = 1.15
+		mat.emission = Color(0.72, 0.82, 0.96)
+		mat.emission_energy_multiplier = 0.42
 
 	if is_inside_tree():
 		if not poetic_text.is_empty():

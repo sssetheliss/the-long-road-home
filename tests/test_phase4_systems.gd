@@ -60,10 +60,17 @@ func _test_raven_guide() -> void:
 	_assert_true(landed_flag[0], "perched signal emitted on landing")
 	_assert_true(raven.position.distance_to(perches[1]) < 0.05, "Raven arrives at perch 1")
 
-	# Final perch onward flight (must never stall stationary)
+	# Final perch chains to next region physical post (never stalls in mid-air)
 	raven.set_perch_points([Vector3(0, 2, 0)])
-	_assert_true(raven.check_traveler_proximity(Vector3(0, 1, 2)), "Final perch still flies onward on approach")
-	_assert_eq(raven.state, RavenGuide.State.FLYING, "Raven enters FLYING past final perch")
+	raven.set_next_region_perch(Vector3(3, 2, -45))
+	_assert_true(raven.check_traveler_proximity(Vector3(0, 1, 2)), "Final perch flies straight to next region perch")
+	_assert_true(raven.is_flying_to_next_region(), "Raven marked as flying to next region post")
+
+	# Without a next-region perch, final perch transitions smoothly to circling (never hovering perched)
+	raven.clear_next_region_perch()
+	raven.set_perch_points([Vector3(0, 2, 0)])
+	_assert_true(raven.check_traveler_proximity(Vector3(0, 1, 2)), "End-of-game perch transitions smoothly")
+	_assert_eq(raven.state, RavenGuide.State.CIRCLING, "Raven circles gracefully when no next perch exists")
 
 	raven.start_circling(Vector3(10, 0, -60), 14.0, 11.0)
 	_assert_eq(raven.state, RavenGuide.State.CIRCLING, "Raven enters CIRCLING state")

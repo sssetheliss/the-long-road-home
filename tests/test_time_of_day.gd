@@ -12,6 +12,7 @@ func _init() -> void:
 	_test_delta_clamp()
 	_test_night_day_and_warmth()
 	_test_smooth_anchor_convergence()
+	_test_monotonic_progress_and_blended_fog()
 	_test_main_scene_and_shaders()
 
 	if _failures > 0:
@@ -98,6 +99,35 @@ func _test_smooth_anchor_convergence() -> void:
 		var dist: float = absf(TimeOfDayScript.shortest_cycle_delta(tod.time_of_day, target))
 		_assert_true(dist < 0.06, "Anchor should converge near target=%.2f within 60 s (dist=%.4f)" % [target, dist])
 
+	tod.free()
+
+
+func _test_monotonic_progress_and_blended_fog() -> void:
+	var tod: Node = TimeOfDayScript.new()
+	tod.update_traveler_progress(0.0, 0, true)
+	var c_start: float = tod.monotonic_total_cycles
+	tod.update_traveler_progress(950.0, 1, false)
+	for _i in range(100):
+		tod.advance_time(0.05)
+	var c_fwd: float = tod.monotonic_total_cycles
+	_assert_true(c_fwd > c_start + 0.10, "Walking forward advances cycle monotonically (%.3f -> %.3f)" % [c_start, c_fwd])
+
+	# Walk backwards 950 -> 200m: MUST NEVER rewind time!
+	tod.update_traveler_progress(200.0, 0, false)
+	for _i in range(40):
+		tod.advance_time(0.05)
+	_assert_true(tod.monotonic_total_cycles >= c_fwd, "Walking backwards MUST NOT rewind sky time (%.3f < %.3f)" % [tod.monotonic_total_cycles, c_fwd])
+
+	# Progressive fog blend across R1 (0.014) -> R2 (0.022) seam at 720m
+	var gs: Node = GameStateScript.new()
+	gs.load_static_data()
+	var f_pre: float = float(tod.compute_blended_fog(600.0, gs.regions_data)["fog_density"])
+	var f_mid: float = float(tod.compute_blended_fog(720.0, gs.regions_data)["fog_density"])
+	var f_post: float = float(tod.compute_blended_fog(840.0, gs.regions_data)["fog_density"])
+	_assert_near(f_pre, 0.014, 0.0005, "Fog density before blend zone matches R1")
+	_assert_true(f_mid > f_pre and f_mid < f_post, "Fog density blends smoothly across seam (%.4f < %.4f < %.4f)" % [f_pre, f_mid, f_post])
+	_assert_near(f_post, 0.022, 0.0005, "Fog density after blend zone matches R2")
+	gs.free()
 	tod.free()
 
 
