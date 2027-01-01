@@ -144,6 +144,25 @@ func get_traveler_road_progress_m(traveler_world_pos: Vector3) -> float:
 	return base + path.curve.get_closest_offset(local_pt)
 
 
+func get_road_lateral_info(traveler_world_pos: Vector3) -> Dictionary:
+	var cur: RegionRoot = _loaded_regions.get(active_region_index, null) as RegionRoot
+	if cur == null:
+		return {"valid": false, "dist": 0.0, "closest_world": traveler_world_pos, "is_causeway": false}
+	var path: Path3D = cur.get_road_path()
+	if path == null or path.curve == null:
+		return {"valid": false, "dist": 0.0, "closest_world": traveler_world_pos, "is_causeway": false}
+	var local_pt: Vector3 = traveler_world_pos - cur.transform.origin
+	var closest_local: Vector3 = path.curve.get_closest_point(local_pt)
+	var closest_world: Vector3 = cur.transform.origin + closest_local
+	var dist: float = Vector2(traveler_world_pos.x - closest_world.x, traveler_world_pos.z - closest_world.z).length()
+	return {
+		"valid": true,
+		"dist": dist,
+		"closest_world": closest_world,
+		"is_causeway": cur.biome_type == "causeway",
+	}
+
+
 func get_region_first_perch_world(index: int) -> Dictionary:
 	if index < 0 or index >= _region_paths.size():
 		return {"valid": false, "pos": Vector3.ZERO}

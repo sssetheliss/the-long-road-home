@@ -14,6 +14,7 @@ extends Node3D
 
 var _in_gameplay: bool = false
 var _is_paused: bool = false
+var _path_warn_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -87,8 +88,27 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not _in_gameplay or _is_paused or traveler == null or hud_overlay == null:
 		return
+	if _path_warn_cooldown > 0.0:
+		_path_warn_cooldown = maxf(0.0, _path_warn_cooldown - clampf(_delta, 0.0, 0.1))
 	if raven_guide != null:
 		raven_guide.check_traveler_proximity(traveler.global_position)
+
+	# Soft lateral path boundary + poetic whisper (prevents falling off causeway or map edges)
+	if world_root != null and not traveler.is_resting:
+		var info: Dictionary = world_root.get_road_lateral_info(traveler.global_position)
+		if bool(info["valid"]):
+			var is_cw: bool = bool(info["is_causeway"])
+			var soft_limit: float = 2.40 if is_cw else 36.0
+			var dist: float = float(info["dist"])
+			if dist > soft_limit:
+				var closest_w: Vector3 = info["closest_world"] as Vector3
+				var dir_xz: Vector2 = Vector2(traveler.global_position.x - closest_w.x, traveler.global_position.z - closest_w.z).normalized()
+				traveler.global_position.x = closest_w.x + dir_xz.x * soft_limit
+				traveler.global_position.z = closest_w.z + dir_xz.y * soft_limit
+				if _path_warn_cooldown <= 0.0:
+					var msg: String = "The mire waits beneath the planks. I should stay on the path." if is_cw else "The road is all that leads home. I should not leave the path."
+					hud_overlay.show_poetic_line(msg, 4.5)
+					_path_warn_cooldown = 10.0
 
 	var nearest: Node = traveler.get_nearest_interactable()
 	if nearest is WaystoneCairn and traveler.get_node_or_null("CameraPivot") != null:

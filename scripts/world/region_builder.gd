@@ -12,6 +12,7 @@ const RUIN_WALL_PATH: String = "res://assets_cc0/meshes/ruin_wall_broken.obj"
 const RUIN_PILLAR_PATH: String = "res://assets_cc0/meshes/ruin_pillar_broken.obj"
 const RUIN_ARCH_PATH: String = "res://assets_cc0/meshes/ruin_arch_collapsed.obj"
 const ROCK_CLUSTER_PATH: String = "res://assets_cc0/meshes/rock_cluster.obj"
+const BURNT_COTTAGE_PATH: String = "res://assets_cc0/meshes/ruined_cottage_burnt.obj"
 
 
 static func build_region_geometry(region: RegionRoot) -> Node3D:
@@ -49,24 +50,55 @@ static func _sample_frame(curve: Curve3D, dist: float, total_len: float) -> Dict
 	return {"pos": p, "fwd": tangent, "right": right}
 
 
+# Smoothly tapers banks down to mire water level approaching/leaving Region 5 (causeway),
+# and ramps Region 6's cliff dropoff back to standard rolling valley height before Region 7.
+# Returns Vector2(shore_scale, ridge_weight).
+static func _compute_region_terrain_weights(biome_type: String, dist: float, total_len: float) -> Vector2:
+	var shore_scale: float = 1.0
+	var ridge_weight: float = 0.0
+	match biome_type:
+		"hamlet":
+			# Taper valley banks smoothly down to mire shoreline over last 140m (R4 -> R5)
+			shore_scale = 1.0 - smoothstep(maxf(0.0, total_len - 140.0), total_len, dist)
+		"causeway":
+			shore_scale = 0.0
+		"ridge":
+			# Rise smoothly out of mire shoreline over first 140m (R5 -> R6)
+			shore_scale = smoothstep(0.0, minf(140.0, total_len * 0.4), dist)
+			# Blend right-side cliff in after entry and smoothly back to 0.0 before R7 seam!
+			var enter_r: float = smoothstep(minf(60.0, total_len * 0.2), minf(220.0, total_len * 0.45), dist)
+			var exit_r: float = 1.0 - smoothstep(maxf(0.0, total_len - 180.0), total_len, dist)
+			ridge_weight = minf(enter_r, exit_r)
+	return Vector2(shore_scale, ridge_weight)
+
+
 # Continuous deterministic world-space rolling valley height function.
-# Because it depends purely on (world_x, world_z, lateral_dist, side), adjacent regions
-# share identical seam elevations with ZERO sky slits or sawtooth jumps.
-static func _world_bank_height(world_x: float, world_z: float, lat_dist: float, side: float, is_ridge: bool) -> float:
+static func _world_bank_height(
+	world_x: float,
+	world_z: float,
+	lat_dist: float,
+	side: float,
+	ridge_weight: float = 0.0,
+	shore_scale: float = 1.0
+) -> float:
 	var t: float = clampf((lat_dist - 2.5) / 59.5, 0.0, 1.0)
-	if is_ridge and side > 0.0:
-		# Dramatic cliff dropoff on right side of High Ridge
-		return -pow(t, 1.4) * 14.0 + 0.6 * sin(world_z * 0.032 + world_x * 0.021)
 	var macro_wave: float = (
 		sin(world_z * 0.017 + side * 0.9) * 2.4
 		+ cos(world_x * 0.024 - world_z * 0.011) * 1.8
 		+ sin(world_z * 0.043 + world_x * 0.031) * 0.75
 	)
-	var ridge_boost: float = 1.65 if is_ridge else 1.0
-	var base_rise: float = pow(t, 1.32) * (12.5 * ridge_boost)
-	# Keep road verge gently flat near runestones & perch posts (lat_dist <= 5.5)
 	var verge_blend: float = smoothstep(2.5, 11.5, lat_dist)
-	return maxf(base_rise + macro_wave * verge_blend, -0.35 if not is_ridge else -14.0)
+	var valley_h: float = maxf(pow(t, 1.32) * 12.5 + macro_wave * verge_blend, -0.35)
+
+	var ridge_h: float = valley_h
+	if side > 0.0:
+		ridge_h = -pow(t, 1.4) * 14.0 + 0.6 * sin(world_z * 0.032 + world_x * 0.021)
+	else:
+		ridge_h = maxf(pow(t, 1.32) * (12.5 * 1.65) + macro_wave * verge_blend, -0.35)
+
+	var blended: float = lerpf(valley_h, ridge_h, clampf(ridge_weight, 0.0, 1.0))
+	# Taper smoothly down toward mire water level (-0.65m) when shore_scale -> 0
+	return lerpf(-0.65 * verge_blend, blended, clampf(shore_scale, 0.0, 1.0))
 
 
 static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node3D) -> void:
@@ -103,18 +135,22 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 		var road_l: Vector3 = pos - right * ROAD_HALF_WIDTH
 		var road_r: Vector3 = pos + right * ROAD_HALF_WIDTH
 
+		var weights: Vector2 = _compute_region_terrain_weights(region.biome_type, d, total_len)
+		var shore_scale: float = weights.x
+		var ridge_w: float = weights.y
+
 		var left_ring: Array[Vector3] = []
 		var right_ring: Array[Vector3] = []
 		if not is_causeway:
 			for lat in LATERAL_OFFSETS:
 				var lp: Vector3 = pos - right * lat
-				var h_l: float = _world_bank_height(world_origin.x + lp.x, world_origin.z + lp.z, lat, -1.0, is_ridge)
+				var h_l: float = _world_bank_height(world_origin.x + lp.x, world_origin.z + lp.z, lat, -1.0, ridge_w, shore_scale)
 				if lat <= 2.6:
 					h_l = -0.02
 				left_ring.append(Vector3(lp.x, pos.y + h_l, lp.z))
 
 				var rp: Vector3 = pos + right * lat
-				var h_r: float = _world_bank_height(world_origin.x + rp.x, world_origin.z + rp.z, lat, 1.0, is_ridge)
+				var h_r: float = _world_bank_height(world_origin.x + rp.x, world_origin.z + rp.z, lat, 1.0, ridge_w, shore_scale)
 				if lat <= 2.6:
 					h_r = -0.02
 				right_ring.append(Vector3(rp.x, pos.y + h_r, rp.z))
@@ -135,7 +171,6 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 				for k in range(LATERAL_OFFSETS.size() - 1):
 					var u0: float = LATERAL_OFFSETS[k] * 0.14
 					var u1: float = LATERAL_OFFSETS[k + 1] * 0.14
-					# Left side: outer is k+1, inner is k (CW from above)
 					_add_quad(
 						bank_st,
 						prev_left_ring[k + 1],
@@ -147,7 +182,6 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 						Vector2(u0, v_coord),
 						Vector2(u1, v_coord)
 					)
-					# Right side: inner is k, outer is k+1 (CW from above)
 					_add_quad(
 						bank_st,
 						prev_right_ring[k],
@@ -241,17 +275,31 @@ static func _build_perch_posts(region: RegionRoot, root: Node3D) -> void:
 		return
 	var post_mesh: Mesh = _load_mesh_or_fallback(PERCH_POST_PATH, _make_box_mesh(Vector3(0.18, 2.6, 0.18)))
 	var wood_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("timber_planks")
+	var post_body: StaticBody3D = StaticBody3D.new()
+	post_body.name = "PerchPost_Colliders"
+	post_body.collision_layer = 1
+	post_body.collision_mask = 0
+	var post_shape: CylinderShape3D = CylinderShape3D.new()
+	post_shape.radius = 0.16
+	post_shape.height = 2.4
+
 	for child in perches.get_children():
 		if child is Marker3D:
 			var m: Marker3D = child as Marker3D
+			var post_pos: Vector3 = Vector3(m.position.x, m.position.y - 2.05, m.position.z)
 			var post: MeshInstance3D = MeshInstance3D.new()
 			post.name = "PerchPost_%s" % m.name
 			post.mesh = post_mesh
 			post.material_override = wood_mat
-			# Place post top right under the raven's feet (marker y is +2.05 above verge)
-			post.position = Vector3(m.position.x, m.position.y - 2.05, m.position.z)
+			post.position = post_pos
 			post.rotation.y = float(m.get_index()) * 1.15
 			root.add_child(post)
+
+			var cs: CollisionShape3D = CollisionShape3D.new()
+			cs.shape = post_shape
+			cs.position = post_pos + Vector3(0.0, 1.0, 0.0)
+			post_body.add_child(cs)
+	root.add_child(post_body)
 
 
 static func _load_mesh_or_fallback(path: String, fallback: Mesh) -> Mesh:
@@ -267,6 +315,7 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	var rock_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("granite")
 	var bark_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("pine_bark")
 	var wood_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("timber_planks")
+	var charred_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("charred_wood")
 	var roof_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("roof_slate")
 
 	var boulder_mesh: Mesh = _load_mesh_or_fallback(BOULDER_PATH, _make_box_mesh(Vector3(1.2, 0.9, 1.1)))
@@ -276,14 +325,32 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	var ruin_pillar_mesh: Mesh = _load_mesh_or_fallback(RUIN_PILLAR_PATH, _make_box_mesh(Vector3(0.9, 3.2, 0.9)))
 	var ruin_arch_mesh: Mesh = _load_mesh_or_fallback(RUIN_ARCH_PATH, _make_box_mesh(Vector3(3.8, 3.0, 1.0)))
 
+	# Shared collider shapes for physical props
+	var boulder_col: SphereShape3D = SphereShape3D.new()
+	boulder_col.radius = 0.72
+	var cluster_col: CylinderShape3D = CylinderShape3D.new()
+	cluster_col.radius = 1.35
+	cluster_col.height = 1.6
+	var trunk_col: CylinderShape3D = CylinderShape3D.new()
+	trunk_col.radius = 0.34
+	trunk_col.height = 4.5
+	var wall_col: BoxShape3D = BoxShape3D.new()
+	wall_col.size = Vector3(4.4, 2.4, 0.75)
+	var pillar_col: BoxShape3D = BoxShape3D.new()
+	pillar_col.size = Vector3(0.95, 3.2, 0.90)
+	var arch_col: BoxShape3D = BoxShape3D.new()
+	arch_col.size = Vector3(3.6, 3.2, 0.95)
+	var post_col: BoxShape3D = BoxShape3D.new()
+	post_col.size = Vector3(0.24, 1.9, 0.24)
+
 	# Organic faceted granite boulders along the road shoulders
-	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 115, 3.8, 19.0, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region)
+	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 115, 3.8, 19.0, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region, 4.0, boulder_col, Vector3(0, 0.35, 0), true)
 
 	if region.biome_type != "causeway":
-		# Low half-buried weathered granite verge stones delineating the northern road edge
-		_scatter_multimesh(root, "RoadsideVergeStones", curve, total_len, 75, 2.75, 3.6, rng, boulder_mesh, rock_mat, Vector3(0.45, 0.20, 0.45), Vector3(0.95, 0.42, 0.95), region)
+		# Low half-buried weathered granite verge stones delineating the road edge (non-blocking ankle detail)
+		_scatter_multimesh(root, "RoadsideVergeStones", curve, total_len, 75, 2.75, 3.6, rng, boulder_mesh, rock_mat, Vector3(0.45, 0.20, 0.45), Vector3(0.95, 0.42, 0.95), region, 2.95)
 		# Dense multi-boulder granite glacial outcrops across off-path hillsides
-		_scatter_multimesh(root, "HillsideRockOutcrops", curve, total_len, 135, 11.0, 54.0, rng, rock_cluster_mesh, rock_mat, Vector3(0.75, 0.72, 0.75), Vector3(2.1, 1.95, 2.1), region)
+		_scatter_multimesh(root, "HillsideRockOutcrops", curve, total_len, 135, 11.0, 54.0, rng, rock_cluster_mesh, rock_mat, Vector3(0.75, 0.72, 0.75), Vector3(2.1, 1.95, 2.1), region, 7.5, cluster_col, Vector3(0, 0.65, 0), true)
 
 		var wall_count: int = 24
 		var pillar_count: int = 18
@@ -301,36 +368,35 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 				wall_count = 26; pillar_count = 20; arch_count = 7
 			"threshold":
 				wall_count = 18; pillar_count = 14; arch_count = 5
-		_scatter_multimesh(root, "OffPathRuinWalls", curve, total_len, wall_count, 10.0, 44.0, rng, ruin_wall_mesh, rock_mat, Vector3(0.85, 0.85, 0.85), Vector3(1.35, 1.25, 1.25), region)
-		_scatter_multimesh(root, "OffPathRuinPillars", curve, total_len, pillar_count, 10.5, 46.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.85, 0.8, 0.85), Vector3(1.3, 1.35, 1.3), region)
-		_scatter_multimesh(root, "OffPathRuinArches", curve, total_len, arch_count, 12.0, 42.0, rng, ruin_arch_mesh, rock_mat, Vector3(0.9, 0.9, 0.9), Vector3(1.25, 1.22, 1.22), region)
+		_scatter_multimesh(root, "OffPathRuinWalls", curve, total_len, wall_count, 10.0, 44.0, rng, ruin_wall_mesh, rock_mat, Vector3(0.85, 0.85, 0.85), Vector3(1.35, 1.25, 1.25), region, 7.5, wall_col, Vector3(0, 0.95, 0), true)
+		_scatter_multimesh(root, "OffPathRuinPillars", curve, total_len, pillar_count, 10.5, 46.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.85, 0.8, 0.85), Vector3(1.3, 1.35, 1.3), region, 6.5, pillar_col, Vector3(0, 1.3, 0), true)
+		_scatter_multimesh(root, "OffPathRuinArches", curve, total_len, arch_count, 12.0, 42.0, rng, ruin_arch_mesh, rock_mat, Vector3(0.9, 0.9, 0.9), Vector3(1.25, 1.22, 1.22), region, 8.5, arch_col, Vector3(0, 1.3, 0), true)
 
 	match region.biome_type:
 		"barrow":
 			var start_fr: Dictionary = _sample_frame(curve, 14.0, total_len)
 			_add_stone_lintel(root, start_fr["pos"], start_fr["fwd"], rock_mat)
-			# Distant sparse dead pines framing the horizon silhouette
-			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region)
+			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
 		"pines":
-			_scatter_multimesh(root, "DeadPines", curve, total_len, 190, 4.8, 28.0, rng, pine_mesh, bark_mat, Vector3(0.75, 0.72, 0.75), Vector3(1.45, 1.55, 1.45), region)
-			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.4, 3.9, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1), region)
+			_scatter_multimesh(root, "DeadPines", curve, total_len, 190, 4.8, 28.0, rng, pine_mesh, bark_mat, Vector3(0.75, 0.72, 0.75), Vector3(1.45, 1.55, 1.45), region, 4.5, trunk_col, Vector3(0, 2.0, 0), false)
+			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.4, 3.9, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1), region, 3.3, post_col, Vector3(0, 0.9, 0), false)
 			_add_puddles(root, curve, total_len, 6, rng)
 		"stones":
-			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 5.5, 22.0, rng, _make_box_mesh(Vector3(1.3, 6.2, 0.85)), rock_mat, Vector3(0.7, 0.75, 0.7), Vector3(1.5, 1.8, 1.4), region)
-			_add_stone_circle(root, curve, total_len * 0.65, rock_mat)
+			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 6.2, 22.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.9, 1.25, 0.9), Vector3(1.5, 2.1, 1.4), region, 6.0, pillar_col, Vector3(0, 1.5, 0), true)
+			_add_stone_circle(root, curve, total_len * 0.65, rock_mat, ruin_pillar_mesh, pillar_col)
 		"hamlet":
-			_build_hamlet_cottages(root, curve, total_len, rng, wood_mat, roof_mat)
+			_build_hamlet_cottages(root, curve, total_len, rng, charred_mat, region)
 			_add_puddles(root, curve, total_len, 4, rng)
 		"causeway":
 			_build_mire_water_and_silhouettes(root, curve, total_len, rng, wood_mat, region)
 		"ridge":
-			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 6.0, 22.0, rng, _make_box_mesh(Vector3(2.2, 8.5, 2.0)), rock_mat, Vector3(0.8, 0.6, 0.8), Vector3(2.1, 2.2, 2.1), region)
+			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 6.5, 22.0, rng, rock_cluster_mesh, rock_mat, Vector3(1.1, 1.3, 1.1), Vector3(2.2, 2.5, 2.2), region, 6.5, cluster_col, Vector3(0, 0.85, 0), true)
 			var mid_fr: Dictionary = _sample_frame(curve, total_len * 0.45, total_len)
 			_add_stone_lintel(root, mid_fr["pos"], mid_fr["fwd"], rock_mat)
 		"threshold":
 			var end_fr: Dictionary = _sample_frame(curve, total_len - 2.0, total_len)
-			_build_threshold_cottage(root, end_fr["pos"], end_fr["fwd"], wood_mat, roof_mat)
-			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region)
+			_build_threshold_cottage(root, end_fr["pos"], end_fr["fwd"], wood_mat, roof_mat, rock_mat)
+			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
 
 
 static func _scatter_multimesh(
@@ -346,36 +412,82 @@ static func _scatter_multimesh(
 	mat: Material,
 	min_scale: Vector3,
 	max_scale: Vector3,
-	region: RegionRoot
+	region: RegionRoot,
+	min_road_clearance: float = 4.2,
+	collider_shape: Shape3D = null,
+	collider_local_offset: Vector3 = Vector3.ZERO,
+	scale_collider: bool = false
 ) -> void:
 	var is_causeway: bool = region.biome_type == "causeway"
-	var is_ridge: bool = region.biome_type == "ridge"
 	var world_origin: Vector3 = region.transform.origin
 
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = count
+
+	var col_body: StaticBody3D = null
+	if collider_shape != null:
+		col_body = StaticBody3D.new()
+		col_body.name = "%s_Colliders" % node_name
+		col_body.collision_layer = 1
+		col_body.collision_mask = 0
+
 	for i in range(count):
-		var d: float = rng.randf_range(10.0, maxf(total_len - 10.0, 11.0))
-		var fr: Dictionary = _sample_frame(curve, d, total_len)
-		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
-		var off: float = rng.randf_range(min_off, max_off)
-		var p: Vector3 = (fr["pos"] as Vector3) + (fr["right"] as Vector3) * (side * off)
+		var d: float = 0.0
+		var off: float = 0.0
+		var side: float = 1.0
+		var p: Vector3 = Vector3.ZERO
+		var placed: bool = false
+		for _attempt in range(12):
+			d = rng.randf_range(10.0, maxf(total_len - 10.0, 11.0))
+			var fr: Dictionary = _sample_frame(curve, d, total_len)
+			side = -1.0 if rng.randf() < 0.5 else 1.0
+			off = rng.randf_range(min_off, max_off)
+			p = (fr["pos"] as Vector3) + (fr["right"] as Vector3) * (side * off)
+			var nearest: Vector3 = curve.get_closest_point(p)
+			var horiz_d: float = Vector2(p.x - nearest.x, p.z - nearest.z).length()
+			if horiz_d >= min_road_clearance:
+				placed = true
+				break
+		if not placed:
+			var nearest_fb: Vector3 = curve.get_closest_point(p)
+			var delta_xz: Vector2 = Vector2(p.x - nearest_fb.x, p.z - nearest_fb.z)
+			var push_dir: Vector2 = delta_xz.normalized() if delta_xz.length_squared() > 0.001 else Vector2(1.0, 0.0)
+			p.x = nearest_fb.x + push_dir.x * (min_road_clearance + 1.0)
+			p.z = nearest_fb.z + push_dir.y * (min_road_clearance + 1.0)
+			off = maxf(off, min_road_clearance + 1.0)
+
 		var sx: float = rng.randf_range(min_scale.x, max_scale.x)
 		var sy: float = rng.randf_range(min_scale.y, max_scale.y)
 		var sz: float = rng.randf_range(min_scale.z, max_scale.z)
-		var basis: Basis = Basis().rotated(Vector3.UP, rng.randf_range(0.0, TAU)).rotated(Vector3.RIGHT, rng.randf_range(-0.07, 0.07)).scaled(Vector3(sx, sy, sz))
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var basis: Basis = Basis().rotated(Vector3.UP, yaw).rotated(Vector3.RIGHT, rng.randf_range(-0.06, 0.06)).scaled(Vector3(sx, sy, sz))
 		var ground_y: float = p.y
 		if not is_causeway:
+			var weights: Vector2 = _compute_region_terrain_weights(region.biome_type, d, total_len)
 			var sink_offset: float = 0.30 if off >= 10.0 else 0.15
-			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, is_ridge) - sink_offset
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, ground_y, p.z)))
+			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, weights.y, weights.x) - sink_offset
+		var xf: Transform3D = Transform3D(basis, Vector3(p.x, ground_y, p.z))
+		mm.set_instance_transform(i, xf)
+
+		if col_body != null:
+			var cs: CollisionShape3D = CollisionShape3D.new()
+			cs.shape = collider_shape
+			if scale_collider:
+				cs.transform = Transform3D(basis, Vector3(p.x, ground_y, p.z) + basis * collider_local_offset)
+			else:
+				var rot_b: Basis = Basis().rotated(Vector3.UP, yaw)
+				cs.transform = Transform3D(rot_b, Vector3(p.x, ground_y, p.z) + rot_b * collider_local_offset)
+			col_body.add_child(cs)
+
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	root.add_child(mmi)
+	if col_body != null:
+		root.add_child(col_body)
 
 
 static func _make_trunk_mesh(height: float, radius: float) -> Mesh:
@@ -398,34 +510,64 @@ static func _add_stone_lintel(root: Node3D, pos: Vector3, fwd: Vector3, mat: Mat
 	arch.name = "StoneLintel"
 	arch.position = pos
 	arch.rotation.y = atan2(-fwd.x, -fwd.z)
+	var col_body: StaticBody3D = StaticBody3D.new()
+	col_body.name = "SolidCollider"
+	col_body.collision_layer = 1
+	col_body.collision_mask = 0
+	var p_shape: BoxShape3D = BoxShape3D.new()
+	p_shape.size = Vector3(1.1, 5.2, 1.1)
 	for sx in [-3.1, 3.1]:
 		var pillar: MeshInstance3D = MeshInstance3D.new()
 		pillar.mesh = _make_box_mesh(Vector3(1.1, 5.2, 1.1))
 		pillar.position = Vector3(sx, 2.5, 0.0)
 		pillar.material_override = mat
 		arch.add_child(pillar)
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.shape = p_shape
+		cs.position = Vector3(sx, 2.5, 0.0)
+		col_body.add_child(cs)
 	var cap: MeshInstance3D = MeshInstance3D.new()
 	cap.mesh = _make_box_mesh(Vector3(7.6, 1.0, 1.3))
 	cap.position = Vector3(0.0, 5.3, 0.0)
 	cap.material_override = mat
 	arch.add_child(cap)
+	arch.add_child(col_body)
 	root.add_child(arch)
 
 
-static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Material) -> void:
+static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Material, pillar_mesh: Mesh, pillar_col: Shape3D) -> void:
 	var fr: Dictionary = _sample_frame(curve, dist, curve.get_baked_length())
 	var center: Vector3 = fr["pos"]
 	var circle: Node3D = Node3D.new()
 	circle.name = "StandingStoneCircle"
 	circle.position = center
+	var col_body: StaticBody3D = StaticBody3D.new()
+	col_body.name = "SolidCollider"
+	col_body.collision_layer = 1
+	col_body.collision_mask = 0
 	for i in range(9):
 		var a: float = (float(i) / 9.0) * TAU
+		var local_p: Vector3 = Vector3(cos(a) * 11.5, 0.0, sin(a) * 11.5)
+		var world_cand: Vector3 = center + local_p
+		var nearest: Vector3 = curve.get_closest_point(world_cand)
+		if Vector2(world_cand.x - nearest.x, world_cand.z - nearest.z).length() < 6.0:
+			continue
 		var s: MeshInstance3D = MeshInstance3D.new()
-		s.mesh = _make_box_mesh(Vector3(1.2, 4.8 + float(i % 3) * 1.1, 0.75))
-		s.position = Vector3(cos(a) * 11.5, 2.4, sin(a) * 11.5)
+		s.mesh = pillar_mesh
+		var sy: float = 1.45 + float(i % 3) * 0.35
+		s.position = local_p
+		s.scale = Vector3(1.25, sy, 1.25)
 		s.rotation.y = -a
 		s.material_override = mat
 		circle.add_child(s)
+
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.shape = pillar_col
+		cs.position = local_p + Vector3(0.0, 1.5 * sy, 0.0)
+		cs.rotation.y = -a
+		cs.scale = Vector3(1.25, sy, 1.25)
+		col_body.add_child(cs)
+	circle.add_child(col_body)
 	root.add_child(circle)
 
 
@@ -462,18 +604,45 @@ static func _add_puddles(root: Node3D, curve: Curve3D, total_len: float, count: 
 		puddle.add_child(p_area)
 
 
-static func _build_hamlet_cottages(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, wood_mat: Material, roof_mat: Material) -> void:
+static func _build_hamlet_cottages(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, charred_mat: Material, region: RegionRoot) -> void:
+	var burnt_mesh: Mesh = _load_mesh_or_fallback(BURNT_COTTAGE_PATH, _make_box_mesh(Vector3(6.2, 3.2, 5.2)))
+	var world_origin: Vector3 = region.transform.origin
 	var count: int = 12
 	for i in range(count):
 		var d: float = 95.0 + float(i) * ((total_len - 190.0) / float(count))
 		var fr: Dictionary = _sample_frame(curve, d, total_len)
 		var side: float = -1.0 if i % 2 == 0 else 1.0
-		var pos: Vector3 = (fr["pos"] as Vector3) + (fr["right"] as Vector3) * (side * rng.randf_range(7.2, 10.5))
-		var cottage: Node3D = _make_cottage(wood_mat, roof_mat, false)
+		var off: float = rng.randf_range(8.2, 11.5)
+		var pos: Vector3 = (fr["pos"] as Vector3) + (fr["right"] as Vector3) * (side * off)
+		var nearest: Vector3 = curve.get_closest_point(pos)
+		if Vector2(pos.x - nearest.x, pos.z - nearest.z).length() < 6.8:
+			continue
+		var weights: Vector2 = _compute_region_terrain_weights(region.biome_type, d, total_len)
+		var ground_y: float = pos.y + _world_bank_height(world_origin.x + pos.x, world_origin.z + pos.z, off, side, weights.y, weights.x) - 0.15
+
+		var cottage: Node3D = Node3D.new()
 		cottage.name = "HamletCottage_%d" % i
-		cottage.position = pos
+		cottage.position = Vector3(pos.x, ground_y, pos.z)
 		var look_dir: Vector3 = -(fr["right"] as Vector3) * side
-		cottage.rotation.y = atan2(-look_dir.x, -look_dir.z)
+		# Local +Z open doorway faces the road
+		cottage.rotation.y = atan2(look_dir.x, look_dir.z)
+
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.mesh = burnt_mesh
+		mi.material_override = charred_mat
+		cottage.add_child(mi)
+
+		var col_body: StaticBody3D = StaticBody3D.new()
+		col_body.name = "SolidCollider"
+		col_body.collision_layer = 1
+		col_body.collision_mask = 0
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		var box: BoxShape3D = BoxShape3D.new()
+		box.size = Vector3(6.0, 3.2, 5.0)
+		cs.shape = box
+		cs.position = Vector3(0.0, 1.5, 0.0)
+		col_body.add_child(cs)
+		cottage.add_child(col_body)
 		root.add_child(cottage)
 
 
@@ -482,28 +651,73 @@ static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, tota
 	var water: MeshInstance3D = MeshInstance3D.new()
 	water.name = "MireMirrorWater"
 	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(360.0, total_len + 260.0)
+	pm.size = Vector2(360.0, total_len + 380.0)
 	water.mesh = pm
 	water.position = Vector3(mid_fr["pos"].x, mid_fr["pos"].y - 0.55, mid_fr["pos"].z)
 	water.material_override = PbrMaterialLibrary.get_water_material()
 	root.add_child(water)
 
-	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1), region)
+	# Invisible guardrails hugging wooden causeway planks so Traveler can never fall into the void
+	var guard_st: SurfaceTool = SurfaceTool.new()
+	guard_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs: int = maxi(int(ceil(total_len / 6.0)), 2)
+	var rail_h: float = 2.4
+	var rail_off: float = 2.55
+	var prev_l: Vector3 = Vector3.ZERO
+	var prev_r: Vector3 = Vector3.ZERO
+	for i in range(segs + 1):
+		var d: float = total_len * (float(i) / float(segs))
+		var fr: Dictionary = _sample_frame(curve, d, total_len)
+		var pos: Vector3 = fr["pos"]
+		var right: Vector3 = fr["right"]
+		var lp: Vector3 = pos - right * rail_off
+		var rp: Vector3 = pos + right * rail_off
+		if i > 0:
+			_add_quad(guard_st, prev_l, prev_l + Vector3.UP * rail_h, lp + Vector3.UP * rail_h, lp, Vector2.ZERO, Vector2.UP, Vector2.ONE, Vector2.RIGHT)
+			_add_quad(guard_st, prev_r, rp, rp + Vector3.UP * rail_h, prev_r + Vector3.UP * rail_h, Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.UP)
+		prev_l = lp
+		prev_r = rp
+	var guard_mesh: ArrayMesh = guard_st.commit()
+	var guard_body: StaticBody3D = StaticBody3D.new()
+	guard_body.name = "CausewayGuardrails"
+	guard_body.collision_layer = 1
+	guard_body.collision_mask = 0
+	var guard_cs: CollisionShape3D = CollisionShape3D.new()
+	var guard_trimesh: ConcavePolygonShape3D = guard_mesh.create_trimesh_shape()
+	guard_trimesh.backface_collision = true
+	guard_cs.shape = guard_trimesh
+	guard_body.add_child(guard_cs)
+	root.add_child(guard_body)
+
+	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1), region, 2.65)
 
 	var ghost_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("ghost_silhouette")
 	var ghost_mesh: Mesh = _load_mesh_or_fallback("res://assets_cc0/meshes/traveler_cloaked.obj", _make_trunk_mesh(1.9, 0.36))
-	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, ghost_mesh, ghost_mat, Vector3(1.0, 1.0, 1.0), Vector3(1.12, 1.18, 1.12), region)
+	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, ghost_mesh, ghost_mat, Vector3(1.0, 1.0, 1.0), Vector3(1.12, 1.18, 1.12), region, 6.5)
 
 
-static func _build_threshold_cottage(root: Node3D, pos: Vector3, fwd: Vector3, wood_mat: Material, roof_mat: Material) -> void:
-	var cottage: Node3D = _make_cottage(wood_mat, roof_mat, true)
+static func _build_threshold_cottage(root: Node3D, pos: Vector3, fwd: Vector3, wood_mat: Material, roof_mat: Material, rock_mat: Material) -> void:
+	var cottage: Node3D = _make_threshold_home_mesh(wood_mat, roof_mat, rock_mat)
 	cottage.name = "ThresholdCottage"
-	cottage.position = pos + fwd * 4.5
-	cottage.rotation.y = atan2(fwd.x, fwd.z)
+	cottage.position = pos + fwd * 4.2
+	# Local +Z front door faces TOWARD approaching traveler (-fwd direction)
+	cottage.rotation.y = atan2(-fwd.x, -fwd.z)
+
+	var col_body: StaticBody3D = StaticBody3D.new()
+	col_body.name = "SolidCollider"
+	col_body.collision_layer = 1
+	col_body.collision_mask = 0
+	var cs: CollisionShape3D = CollisionShape3D.new()
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = Vector3(6.2, 3.4, 5.2)
+	cs.shape = box
+	cs.position = Vector3(0.0, 1.7, 0.0)
+	col_body.add_child(cs)
+	cottage.add_child(col_body)
 	root.add_child(cottage)
 
 
-static func _make_cottage(wood_mat: Material, roof_mat: Material, warm_window: bool) -> Node3D:
+static func _make_threshold_home_mesh(wood_mat: Material, roof_mat: Material, rock_mat: Material) -> Node3D:
 	var c: Node3D = Node3D.new()
 	var walls: MeshInstance3D = MeshInstance3D.new()
 	walls.mesh = _make_box_mesh(Vector3(6.2, 3.4, 5.2))
@@ -513,18 +727,40 @@ static func _make_cottage(wood_mat: Material, roof_mat: Material, warm_window: b
 
 	var roof: MeshInstance3D = MeshInstance3D.new()
 	var pm: PrismMesh = PrismMesh.new()
-	pm.size = Vector3(6.9, 2.4, 5.9)
+	pm.size = Vector3(7.0, 2.5, 6.0)
 	roof.mesh = pm
-	roof.position = Vector3(0.0, 4.6, 0.0)
+	roof.position = Vector3(0.0, 4.65, 0.0)
 	roof.material_override = roof_mat
 	c.add_child(roof)
 
-	if warm_window:
+	# Granite chimney
+	var chimney: MeshInstance3D = MeshInstance3D.new()
+	chimney.mesh = _make_box_mesh(Vector3(0.82, 2.2, 0.82))
+	chimney.position = Vector3(-1.85, 5.15, -0.85)
+	chimney.material_override = rock_mat
+	c.add_child(chimney)
+
+	# Timber porch eave & flanking posts framing the front door (+Z face)
+	var eave: MeshInstance3D = MeshInstance3D.new()
+	eave.mesh = _make_box_mesh(Vector3(2.8, 0.18, 1.15))
+	eave.position = Vector3(0.0, 2.68, 3.05)
+	eave.material_override = wood_mat
+	c.add_child(eave)
+	for sx in [-1.15, 1.15]:
+		var post: MeshInstance3D = MeshInstance3D.new()
+		post.mesh = _make_box_mesh(Vector3(0.18, 2.7, 0.18))
+		post.position = Vector3(sx, 1.35, 3.48)
+		post.material_override = wood_mat
+		c.add_child(post)
+
+	# Warm glowing amber windows flanking the front door (+Z face)
+	var win_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("amber_window")
+	for wx in [-1.85, 1.85]:
 		var win: MeshInstance3D = MeshInstance3D.new()
 		var qm: QuadMesh = QuadMesh.new()
 		qm.size = Vector2(1.05, 0.95)
 		win.mesh = qm
-		win.position = Vector3(1.65, 1.95, 2.63)
-		win.material_override = PbrMaterialLibrary.get_surface_material("amber_window")
+		win.position = Vector3(wx, 1.85, 2.63)
+		win.material_override = win_mat
 		c.add_child(win)
 	return c

@@ -209,6 +209,9 @@ func _test_minimal_ui() -> void:
 	var credits: CreditsScreen = (load("res://scenes/ui/credits_screen.tscn") as PackedScene).instantiate() as CreditsScreen
 	credits.show_credits(5, 7)
 	_assert_eq(credits.get_stats_text(), "Constellations Awakened: 5 / 7", "CreditsScreen formats constellation count")
+	var body_lbl: Label = credits.get_node_or_null("Root/Center/VBox/BodyLabel") as Label
+	_assert_true(body_lbl != null and body_lbl.text.contains("Original Code: sssetheliss"), "CreditsScreen names sssetheliss")
+	_assert_true(body_lbl != null and not body_lbl.text.contains("Balint Beke") and not body_lbl.text.contains("Mood Inspiration"), "CreditsScreen trims trailing lines")
 	credits.free()
 
 	gs.free()

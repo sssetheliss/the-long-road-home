@@ -97,10 +97,49 @@ func _test_all_seven_regions() -> void:
 		r.ensure_geometry_built()
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadMesh") is MeshInstance3D, "Built RoadMesh: %s" % ids[i])
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadCollider") is StaticBody3D, "Built RoadCollider: %s" % ids[i])
+		_assert_true(r.get_node_or_null("GeneratedGeometry/ShoulderBoulders_Colliders") is StaticBody3D, "Built ShoulderBoulders_Colliders: %s" % ids[i])
 		if i == 1:
 			var p_sensor: Area3D = r.get_node_or_null("GeneratedGeometry/Puddle_0/PuddleSurfaceSensor") as Area3D
 			_assert_true(p_sensor != null and p_sensor.collision_layer == 4, "Region 2 puddle uses non-blocking Area3D sensor on layer 4")
+		if i == 2:
+			var mono_col: StaticBody3D = r.get_node_or_null("GeneratedGeometry/StandingMonoliths_Colliders") as StaticBody3D
+			_assert_true(mono_col != null and mono_col.get_child_count() > 0, "Region 3 has StandingMonoliths_Colliders")
+			if mono_col != null:
+				var curve3: Curve3D = r.get_road_path().curve
+				var min_d: float = 999.0
+				for ch in mono_col.get_children():
+					var mp: Vector3 = (ch as CollisionShape3D).position
+					var np: Vector3 = curve3.get_closest_point(mp)
+					min_d = minf(min_d, Vector2(mp.x - np.x, mp.z - np.z).length())
+				_assert_true(min_d >= 4.5, "No StandingMonoliths intrude onto Region 3 road (min=%.2fm)" % min_d)
+			var circle: Node3D = r.get_node_or_null("GeneratedGeometry/StandingStoneCircle") as Node3D
+			if circle != null:
+				var curve3c: Curve3D = r.get_road_path().curve
+				for ch in circle.get_children():
+					if ch is MeshInstance3D:
+						var wp: Vector3 = circle.position + (ch as MeshInstance3D).position
+						var npc: Vector3 = curve3c.get_closest_point(wp)
+						var dc: float = Vector2(wp.x - npc.x, wp.z - npc.z).length()
+						_assert_true(dc >= 4.5, "StandingStoneCircle pillar clears Region 3 road (got %.2fm)" % dc)
+		if i == 4:
+			_assert_true(r.get_node_or_null("GeneratedGeometry/CausewayGuardrails") is StaticBody3D, "Region 5 has CausewayGuardrails")
+		if i == 6:
+			_assert_true(r.get_node_or_null("GeneratedGeometry/ThresholdCottage/SolidCollider") is StaticBody3D, "Region 7 ThresholdCottage has SolidCollider")
 		r.free()
+
+	# Verify terrain elevation seam continuity (R5->R6 shore_scale==0 & R6->R7 ridge_weight==0)
+	var w_r5_end: Vector2 = RegionBuilder._compute_region_terrain_weights("hamlet", 1300.0, 1300.0)
+	var w_r6_start: Vector2 = RegionBuilder._compute_region_terrain_weights("ridge", 0.0, 1150.0)
+	var w_r6_end: Vector2 = RegionBuilder._compute_region_terrain_weights("ridge", 1150.0, 1150.0)
+	var w_r7_start: Vector2 = RegionBuilder._compute_region_terrain_weights("threshold", 0.0, 860.0)
+	_assert_true(absf(w_r5_end.x) < 0.001, "R4->R5 shoreline tapers smoothly to 0.0")
+	_assert_true(absf(w_r6_start.x) < 0.001, "R5->R6 shoreline starts smoothly at 0.0")
+	_assert_true(absf(w_r6_end.y) < 0.001, "R6->R7 ridge_weight tapers back to 0.0")
+	for lat in RegionBuilder.LATERAL_OFFSETS:
+		for side in [-1.0, 1.0]:
+			var h6: float = RegionBuilder._world_bank_height(0.0, -5600.0, lat, side, w_r6_end.y, w_r6_end.x)
+			var h7: float = RegionBuilder._world_bank_height(0.0, -5600.0, lat, side, w_r7_start.y, w_r7_start.x)
+			_assert_true(absf(h6 - h7) < 0.05, "Seamless R6->R7 bank elevation at lat=%.1f side=%.0f (diff=%.4f)" % [lat, side, absf(h6 - h7)])
 
 
 func _test_world_streamer_stitching() -> void:

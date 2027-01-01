@@ -53,11 +53,11 @@ static func get_road_material(kind: String) -> Material:
 
 	var sm: ShaderMaterial = ShaderMaterial.new()
 	sm.shader = load(ROAD_SHADER_PATH) as Shader
-	var asset_id: String = "mossy_cobblestone"
-	var tint: Color = Color(0.54, 0.52, 0.48)
-	var uv_scale: float = 2.2
-	var frost: float = 0.26
-	var wet: float = 0.24
+	var asset_id: String = "brown_mud_rocks_01"
+	var tint: Color = Color(0.62, 0.58, 0.52)
+	var uv_scale: float = 2.0
+	var frost: float = 0.24
+	var wet: float = 0.22
 	match kind:
 		"cobble_road":
 			asset_id = "mossy_cobblestone"
@@ -128,6 +128,9 @@ static func get_surface_material(kind: String) -> StandardMaterial3D:
 			"timber_planks":
 				mat.albedo_color = Color(0.16, 0.13, 0.10)
 				mat.roughness = 0.90
+			"charred_wood":
+				mat.albedo_color = Color(0.08, 0.075, 0.07)
+				mat.roughness = 0.97
 			"roof_slate":
 				mat.albedo_color = Color(0.11, 0.12, 0.14)
 				mat.roughness = 0.78
@@ -138,7 +141,7 @@ static func get_surface_material(kind: String) -> StandardMaterial3D:
 		return mat
 
 	var asset_id: String = "brown_mud_rocks_01"
-	var tint: Color = Color(0.24, 0.26, 0.23)
+	var tint: Color = Color(0.22, 0.24, 0.21)
 	var triplanar_scale: Vector3 = Vector3(0.14, 0.14, 0.14)
 	var rough_val: float = 0.95
 	match kind:
@@ -157,6 +160,11 @@ static func get_surface_material(kind: String) -> StandardMaterial3D:
 			tint = Color(0.52, 0.46, 0.40)
 			triplanar_scale = Vector3(0.35, 0.35, 0.35)
 			rough_val = 0.88
+		"charred_wood":
+			asset_id = "dark_wooden_planks"
+			tint = Color(0.16, 0.14, 0.13)
+			triplanar_scale = Vector3(0.42, 0.42, 0.42)
+			rough_val = 0.96
 		"roof_slate":
 			asset_id = "aerial_rocks_04"
 			tint = Color(0.30, 0.32, 0.36)

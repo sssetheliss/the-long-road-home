@@ -662,11 +662,11 @@ def build_ruin_pillar_broken() -> None:
 def build_ruin_arch_collapsed() -> None:
     """Ancient collapsed barrow doorway: leaning jambs, cracked skewed lintel, fallen rubble."""
     ob = ObjBuilder()
-    # Left & right leaning stone jambs (sunk -0.65m)
-    add_displaced_block(ob, np.array([-1.42, 0.95, 0.0]), np.array([0.92, 3.20, 0.94]), yaw=0.06, tilt_z=-0.08, chip_amp=0.065, seed=501, subdiv=3)
-    add_displaced_block(ob, np.array([1.45, 0.92, 0.05]), np.array([0.88, 3.12, 0.92]), yaw=-0.05, tilt_z=0.09, chip_amp=0.065, seed=502, subdiv=3)
-    # Heavy cracked lintel resting askew across jambs
-    add_displaced_block(ob, np.array([-0.15, 2.74, 0.02]), np.array([3.95, 0.78, 1.05]), yaw=0.08, tilt_x=0.04, tilt_z=-0.10, chip_amp=0.068, seed=503, subdiv=3)
+    # Left & right leaning stone jambs (sunk -0.65m, embedded solidly into lintel with zero corner notch)
+    add_displaced_block(ob, np.array([-1.42, 1.07, 0.0]), np.array([0.96, 3.44, 0.96]), yaw=0.04, tilt_z=-0.05, chip_amp=0.055, seed=501, subdiv=3)
+    add_displaced_block(ob, np.array([1.42, 1.07, 0.03]), np.array([0.94, 3.42, 0.95]), yaw=-0.04, tilt_z=0.05, chip_amp=0.055, seed=502, subdiv=3)
+    # Heavy cracked lintel resting solidly across jambs
+    add_displaced_block(ob, np.array([0.0, 2.74, 0.01]), np.array([4.05, 0.84, 1.08]), yaw=0.04, tilt_x=0.03, tilt_z=-0.04, chip_amp=0.058, seed=503, subdiv=3)
     # 3 fallen rubble blocks at base
     rubble = [
         (np.array([-0.68, -0.10, 0.92]), np.array([0.78, 0.52, 0.62]), 0.42, 0.16, -0.11),
@@ -736,6 +736,55 @@ def build_hearthstone_logs() -> None:
     ob.save(MESH_DIR / "hearthstone_logs.obj")
 
 
+def build_ruined_cottage_burnt() -> None:
+    """Weathered Nordic burnt/ruined cottage (~6.2m x 5.2m) with deep foundation, jagged walls & broken rafters."""
+    ob = ObjBuilder()
+    # Deep solid stone foundation extending to y = -1.8m so slopes never leave floating corners
+    add_displaced_block(ob, np.array([0.0, -0.78, 0.0]), np.array([6.35, 2.04, 5.35]), chip_amp=0.06, seed=901, subdiv=3)
+
+    # Front wall (+Z) split around open gaping doorway and two broken windows
+    add_displaced_block(ob, np.array([-2.22, 1.25, 2.38]), np.array([1.76, 2.50, 0.44]), tilt_z=0.02, chip_amp=0.05, seed=910, subdiv=2)
+    add_displaced_block(ob, np.array([2.18, 1.12, 2.36]), np.array([1.84, 2.24, 0.44]), tilt_z=-0.03, chip_amp=0.05, seed=911, subdiv=2)
+    # Charred lintel fragments flanking door
+    add_displaced_block(ob, np.array([-1.05, 0.85, 2.38]), np.array([0.62, 1.70, 0.42]), tilt_z=-0.04, chip_amp=0.04, seed=912, subdiv=2)
+    add_displaced_block(ob, np.array([1.02, 1.05, 2.38]), np.array([0.64, 2.10, 0.42]), tilt_z=0.03, chip_amp=0.04, seed=913, subdiv=2)
+    add_displaced_block(ob, np.array([-0.05, 2.28, 2.38]), np.array([2.55, 0.46, 0.46]), tilt_z=-0.05, chip_amp=0.045, seed=914, subdiv=2)
+
+    # Back wall (-Z) taller charred gable remnant
+    add_displaced_block(ob, np.array([-1.45, 1.62, -2.36]), np.array([3.30, 3.24, 0.46]), tilt_z=0.02, chip_amp=0.06, seed=920, subdiv=3)
+    add_displaced_block(ob, np.array([1.55, 1.18, -2.38]), np.array([3.10, 2.36, 0.46]), tilt_z=-0.04, chip_amp=0.06, seed=921, subdiv=3)
+    add_displaced_block(ob, np.array([-0.65, 3.45, -2.36]), np.array([2.65, 1.25, 0.44]), tilt_z=-0.09, chip_amp=0.06, seed=922, subdiv=2)
+
+    # Side walls (-X and +X) jaggedly burnt down
+    add_displaced_block(ob, np.array([-2.92, 1.48, -0.75]), np.array([0.46, 2.96, 3.20]), tilt_x=0.02, chip_amp=0.055, seed=930, subdiv=2)
+    add_displaced_block(ob, np.array([-2.92, 1.05, 1.45]), np.array([0.46, 2.10, 1.90]), tilt_x=-0.03, chip_amp=0.055, seed=931, subdiv=2)
+    add_displaced_block(ob, np.array([2.92, 1.12, -1.10]), np.array([0.46, 2.24, 2.65]), tilt_x=-0.02, chip_amp=0.055, seed=932, subdiv=2)
+    add_displaced_block(ob, np.array([2.92, 0.85, 1.15]), np.array([0.46, 1.70, 2.35]), tilt_x=0.03, chip_amp=0.055, seed=933, subdiv=2)
+
+    # Collapsed charred roof rafters & ridge beam jutting into mist
+    rafter_defs = [
+        (np.array([-2.85, 2.75, -1.8]), np.array([-0.15, 4.15, -1.6])),
+        (np.array([-2.85, 2.68, -0.4]), np.array([-0.35, 3.85, -0.3])),
+        (np.array([-2.85, 2.25, 0.9]), np.array([-0.95, 3.05, 0.8])),
+        (np.array([2.85, 2.15, -1.7]), np.array([0.55, 3.35, -1.6])),
+        (np.array([2.85, 1.95, -0.2]), np.array([0.85, 2.80, -0.1])),
+        # Broken fallen beam inside doorway
+        (np.array([-1.9, 0.25, 0.6]), np.array([1.2, 1.85, -0.8])),
+    ]
+    for p0, p1 in rafter_defs:
+        mid = (p0 + p1) * 0.5
+        add_tapered_tube(ob, [p0, mid, p1], [0.13, 0.11, 0.08], segs=6)
+
+    # Scattered fallen charred rubble inside & around base
+    for ri, (rx, ry, rz, rw, rh, rd) in enumerate([
+        (-0.85, 0.18, 1.25, 0.82, 0.42, 0.68),
+        (1.65, 0.15, 0.35, 0.74, 0.38, 0.58),
+        (0.45, 0.22, -1.35, 0.95, 0.46, 0.72),
+    ]):
+        add_displaced_block(ob, np.array([rx, ry, rz]), np.array([rw, rh, rd]), yaw=ri * 0.8, tilt_x=0.14, tilt_z=-0.10, chip_amp=0.05, seed=960 + ri, subdiv=2)
+    ob.save(MESH_DIR / "ruined_cottage_burnt.obj")
+
+
 def main() -> None:
     print("Generating sculpted dark-folk .obj meshes...")
     build_traveler_cloaked()
@@ -750,6 +799,7 @@ def main() -> None:
     build_rock_cluster()
     build_hearthstone_ring()
     build_hearthstone_logs()
+    build_ruined_cottage_burnt()
     print("Generating Lingsberg U 240 carved granite runestone textures...")
     generate_runestone_u240_textures()
     print("Done.")
