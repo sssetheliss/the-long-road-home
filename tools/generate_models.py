@@ -885,7 +885,101 @@ def build_distant_mountains() -> None:
     ob.save(MESH_DIR / "distant_mountains.obj")
 
 
+def build_fallen_bridge_pier() -> None:
+    """Weathered Nordic stone bridge abutment/pier with stepped plinth, battered shaft,
+    projecting impost cornice, and jagged fractured arch springer facing +X (toward road)."""
+    ob = ObjBuilder()
+
+    def add_box_section(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, bevel: float = 0.0, seed: int = 0) -> None:
+        rng = np.random.default_rng(seed)
+        corners = [
+            (x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1),
+            (x0 + bevel, y1, z0 + bevel), (x1 - bevel, y1, z0 + bevel),
+            (x1 - bevel, y1, z1 - bevel), (x0 + bevel, y1, z1 - bevel),
+        ]
+        if seed != 0:
+            jittered = []
+            for cx, cy, cz in corners:
+                jittered.append((
+                    cx + float(rng.uniform(-0.08, 0.08)),
+                    cy + float(rng.uniform(-0.06, 0.06)),
+                    cz + float(rng.uniform(-0.08, 0.08)),
+                ))
+            corners = jittered
+        uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        v = [ob.add_v(cx, cy, cz, uvs[i % 4][0], uvs[i % 4][1]) for i, (cx, cy, cz) in enumerate(corners)]
+        # Bottom, Top, 4 sides (CW outward in Godot right-handed coords)
+        ob.add_quad(v[0], v[1], v[2], v[3])
+        ob.add_quad(v[7], v[6], v[5], v[4])
+        ob.add_quad(v[0], v[4], v[5], v[1])
+        ob.add_quad(v[1], v[5], v[6], v[2])
+        ob.add_quad(v[2], v[6], v[7], v[3])
+        ob.add_quad(v[3], v[7], v[4], v[0])
+
+    # Stepped granite plinth sunk slightly below y=0
+    add_box_section(-1.85, 1.85, -0.55, 0.95, -2.55, 2.55, bevel=0.14, seed=610)
+    # Battered masonry pier shaft
+    add_box_section(-1.55, 1.45, 0.90, 3.35, -2.25, 2.25, bevel=0.16, seed=611)
+    # Projecting weathered impost cornice
+    add_box_section(-1.68, 1.62, 3.30, 3.78, -2.42, 2.42, bevel=0.06, seed=612)
+    # Fractured masonry courses rising unevenly as broken arch springer (+X leaning inward)
+    add_box_section(-1.35, 1.25, 3.74, 4.55, -2.05, 1.85, bevel=0.12, seed=613)
+    add_box_section(-1.05, 1.65, 4.48, 5.20, -1.75, 1.15, bevel=0.14, seed=614)
+    add_box_section(-0.45, 2.05, 5.10, 5.75, -1.35, 0.45, bevel=0.10, seed=615)
+    # Cutwater nose on the downstream/upstream faces
+    add_faceted_boulder(ob, np.array([-0.15, 1.15, -2.45]), np.array([1.15, 1.45, 0.85]), yaw=0.2, seed=616, rings=5, segs=7)
+    add_faceted_boulder(ob, np.array([0.05, 1.05, 2.45]), np.array([1.05, 1.35, 0.82]), yaw=-0.3, seed=617, rings=5, segs=7)
+    ob.save(MESH_DIR / "fallen_bridge_pier.obj")
+
+
+def build_echo_cloak_drape() -> None:
+    """Weathered wool cloak draped/snagged asymmetrically from a birch/timber snag."""
+    ob = ObjBuilder()
+    rows = 12
+    cols = 14
+    grid = []
+    for r in range(rows):
+        vt = r / (rows - 1)  # 0 (top snag) -> 1 (tattered hem)
+        y = 1.42 - vt * 1.18
+        spread = 0.08 + vt * 0.42
+        row = []
+        for c in range(cols):
+            ut = c / (cols - 1)  # 0..1 across width
+            ang = (ut - 0.5) * math.pi * 1.15
+            pleat = math.sin(ut * math.pi * 5.0 + vt * 1.3) * (0.015 + vt * 0.045)
+            ragged = math.sin(ut * 17.0) * 0.05 * (vt ** 2)
+            x = math.sin(ang) * spread + 0.14 * vt
+            z = math.cos(ang) * (0.06 + vt * 0.14) + pleat + 0.08
+            row.append(ob.add_v(x, y + ragged, z, ut, vt))
+        grid.append(row)
+    for r in range(rows - 1):
+        for c in range(cols - 1):
+            a = grid[r][c]
+            b = grid[r][c + 1]
+            c2 = grid[r + 1][c + 1]
+            d = grid[r + 1][c]
+            ob.add_quad(a, b, c2, d)
+            ob.add_quad(d, c2, b, a)  # double-sided cloth drape
+    ob.save(MESH_DIR / "echo_cloak_drape.obj")
+
+
 def main() -> None:
+    import sys
+    only = set(sys.argv[1:])
+    if only:
+        builders = {
+            "fallen_bridge_pier": build_fallen_bridge_pier,
+            "echo_cloak_drape": build_echo_cloak_drape,
+        }
+        for key in sys.argv[1:]:
+            if key in builders:
+                print(f"Generating {key}...")
+                builders[key]()
+            else:
+                raise SystemExit(f"Unknown mesh key: {key}")
+        print("Done.")
+        return
+
     print("Generating sculpted dark-folk .obj meshes...")
     build_traveler_cloaked()
     build_runestone_u240()
@@ -902,6 +996,8 @@ def main() -> None:
     build_ruined_cottage_burnt()
     build_awakening_barrow_mound()
     build_distant_mountains()
+    build_fallen_bridge_pier()
+    build_echo_cloak_drape()
     print("Generating Lingsberg U 240 carved granite runestone textures...")
     generate_runestone_u240_textures()
     print("Done.")

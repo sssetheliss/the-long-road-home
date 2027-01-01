@@ -12,6 +12,8 @@ const AWAKENED_EMISSION_COLOR: Color = Color(0.78, 0.88, 1.0)
 @export var constellation_id: int = 1
 @export var stargaze_auto_seconds: float = 1.2
 
+var last_constellation_title: String = ""
+
 var _stargaze_accum: float = 0.0
 var _pulse_t: float = 0.0
 var _rune_mesh: MeshInstance3D = null
@@ -139,28 +141,46 @@ func _on_interact(traveler: Node) -> void:
 	_perform_awaken(traveler, null)
 
 
+static func _roman_numeral(value: int) -> String:
+	const ROMAN: Array[String] = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+	if value >= 1 and value < ROMAN.size():
+		return ROMAN[value]
+	return str(value)
+
+
+static func format_constellation_title(cid: int, constellation_name: String) -> String:
+	var trimmed: String = constellation_name.strip_edges()
+	if trimmed.is_empty():
+		return ""
+	return "%s · %s — Awakened" % [_roman_numeral(cid), trimmed]
+
+
 func _perform_awaken(_traveler: Node, game_state_override: Node) -> void:
 	var gs: Node = game_state_override
 	if gs == null and is_inside_tree():
 		gs = get_node_or_null("/root/GameState")
 
 	var poetic_text: String = ""
+	var constellation_name: String = ""
 	if gs != null:
 		if gs.has_method("unlock_constellation"):
 			gs.unlock_constellation(constellation_id)
 		if gs.has_method("get_cairn_line"):
 			var entry: Dictionary = gs.get_cairn_line(cairn_id)
 			poetic_text = String(entry.get("text", ""))
+			constellation_name = String(entry.get("constellation_name", ""))
 		if is_inside_tree() and gs.has_method("save_to_path") and game_state_override == null:
 			gs.save_to_path()
 
+	last_constellation_title = format_constellation_title(constellation_id, constellation_name)
 	_apply_awakened_visuals(true)
 
 	if is_inside_tree():
-		if not poetic_text.is_empty():
-			for hud in get_tree().get_nodes_in_group("hud_overlay"):
-				if hud.has_method("show_poetic_line"):
-					hud.show_poetic_line(poetic_text, 7.0)
+		for hud in get_tree().get_nodes_in_group("hud_overlay"):
+			if not last_constellation_title.is_empty() and hud.has_method("show_constellation_reveal"):
+				hud.show_constellation_reveal(last_constellation_title, 7.0)
+			if not poetic_text.is_empty() and hud.has_method("show_poetic_line"):
+				hud.show_poetic_line(poetic_text, 7.0)
 		for raven in get_tree().get_nodes_in_group("raven_guide"):
 			if raven.has_method("advance_to_next_perch"):
 				raven.advance_to_next_perch()

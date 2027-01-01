@@ -40,9 +40,31 @@ const FOOTSTEP_MAP: Dictionary = {
 }
 
 const SFX_POOL_SIZE: int = 6
+const SFX_3D_POOL_SIZE: int = 4
+
+const MOTIF_BASE_DB: float = -8.5
+const MOTIF_REST_DB: float = -42.0
+const MOTIF_SWELL_BOOST_DB: float = 2.5
+const SHIMMER_SWELL_BOOST_DB: float = 3.0
+const DRONE_BASE_DB: float = -19.0
+const DRONE_SWELL_BOOST_DB: float = 1.5
+const MAX_DYNAMIC_PEAK_DB: float = -0.5
+
+const BREATH_ACTIVE_MIN_SEC: float = 55.0
+const BREATH_ACTIVE_MAX_SEC: float = 95.0
+const BREATH_DUCK_SEC: float = 4.0
+const BREATH_REST_MIN_SEC: float = 15.0
+const BREATH_REST_MAX_SEC: float = 25.0
+const BREATH_SWELL_SEC: float = 4.0
+const CAIRN_SUPPRESS_SEC: float = 12.0
+const SWELL_RATE_UP: float = 0.55
+const SWELL_RATE_DOWN: float = 0.35
+
+enum BreathState { ACTIVE, DUCKING, REST, SWELLING }
 
 var current_region_index: int = 0
 var stargaze_focus: float = 0.0
+var landmark_swell: float = 0.0
 
 var _amb_a: AudioStreamPlayer = null
 var _amb_b: AudioStreamPlayer = null
@@ -56,14 +78,24 @@ var _motif_active_is_a: bool = true
 var _motif_player: AudioStreamPlayer = null
 var _current_motif_path: String = ""
 var _motif_tween: Tween = null
+var _motif_crossfading: bool = false
 var _stargaze_player: AudioStreamPlayer = null
 var _oneshot_music_player: AudioStreamPlayer = null
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
+var _sfx_3d_pool: Array[AudioStreamPlayer3D] = []
+var _sfx_3d_cursor: int = 0
 var _step_toggle: int = 0
 var _raven_toggle: int = 0
 var _missing_warned: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+var _breath_state: BreathState = BreathState.ACTIVE
+var _breath_timer: float = 72.0
+var _breath_duck_amount: float = 0.0
+var _cairn_suppress_timer: float = 0.0
+var _landmark_swell_target: float = 0.0
+var _landmark_swell_sources: Dictionary = {}
 
 
 func _ready() -> void:
@@ -84,8 +116,13 @@ func _ready() -> void:
 	else:
 		set_region(0)
 
-	_start_loop(_drone_player, DRONE_PATH, -19.0)
+	_start_loop(_drone_player, DRONE_PATH, DRONE_BASE_DB)
 	_start_loop(_stargaze_player, STARLIGHT_PATH, -48.0)
+	_breath_timer = _pick_active_duration()
+
+
+func _process(delta: float) -> void:
+	step_breathing_and_swell(clampf(delta, 0.0, 0.5))
 
 
 func _exit_tree() -> void:
@@ -95,6 +132,7 @@ func _exit_tree() -> void:
 	if _motif_tween != null:
 		_motif_tween.kill()
 		_motif_tween = null
+	_motif_crossfading = false
 	for p in [_amb_a, _amb_b, _drone_player, _motif_a, _motif_b, _stargaze_player, _oneshot_music_player]:
 		if p != null:
 			p.stop()
@@ -103,6 +141,10 @@ func _exit_tree() -> void:
 		if sfx != null:
 			sfx.stop()
 			sfx.stream = null
+	for sfx3d in _sfx_3d_pool:
+		if sfx3d != null:
+			sfx3d.stop()
+			sfx3d.stream = null
 
 
 func _create_players() -> void:
@@ -116,12 +158,25 @@ func _create_players() -> void:
 	_oneshot_music_player = _make_player("OneshotMusicPlayer", "Music")
 	for i in range(SFX_POOL_SIZE):
 		_sfx_pool.append(_make_player("SFX_%d" % i, "SFX"))
+	for i in range(SFX_3D_POOL_SIZE):
+		_sfx_3d_pool.append(_make_player_3d("SFX3D_%d" % i, "SFX"))
 
 
 func _make_player(node_name: String, bus_name: String) -> AudioStreamPlayer:
 	var p: AudioStreamPlayer = AudioStreamPlayer.new()
 	p.name = node_name
 	p.bus = bus_name if AudioServer.get_bus_index(bus_name) >= 0 else "Master"
+	add_child(p)
+	return p
+
+
+func _make_player_3d(node_name: String, bus_name: String) -> AudioStreamPlayer3D:
+	var p: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	p.name = node_name
+	p.bus = bus_name if AudioServer.get_bus_index(bus_name) >= 0 else "Master"
+	p.unit_size = 10.0
+	p.max_distance = 120.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	add_child(p)
 	return p
 
@@ -140,6 +195,19 @@ static func compute_stargaze_mix(focus: float) -> Dictionary:
 	}
 
 
+static func compute_landmark_mix(swell: float, focus: float = 0.0) -> Dictionary:
+	var s: float = clampf(swell, 0.0, 1.0)
+	var base_mix: Dictionary = compute_stargaze_mix(focus)
+	var motif_db: float = clampf(MOTIF_BASE_DB + MOTIF_SWELL_BOOST_DB * s, -60.0, MAX_DYNAMIC_PEAK_DB)
+	var shimmer_db: float = clampf(float(base_mix["shimmer_db"]) + SHIMMER_SWELL_BOOST_DB * s, -60.0, MAX_DYNAMIC_PEAK_DB)
+	var drone_db: float = clampf(DRONE_BASE_DB + DRONE_SWELL_BOOST_DB * s, -60.0, MAX_DYNAMIC_PEAK_DB)
+	return {
+		"motif_db": motif_db,
+		"shimmer_db": shimmer_db,
+		"drone_db": drone_db,
+	}
+
+
 static func resolve_footstep_paths(surface_type: String) -> Array:
 	if FOOTSTEP_MAP.has(surface_type):
 		return FOOTSTEP_MAP[surface_type]
@@ -150,7 +218,7 @@ func sync_volumes_from_settings(settings: Dictionary) -> void:
 	_set_bus_linear("Master", float(settings.get("master_vol", 0.85)))
 	_set_bus_linear("Music", float(settings.get("music_vol", 0.78)))
 	_set_bus_linear("Ambience", float(settings.get("ambience_vol", 0.55)))
-	_set_bus_linear("SFX", float(settings.get("master_vol", 0.85)))
+	_set_bus_linear("SFX", float(settings.get("sfx_vol", settings.get("master_vol", 0.85))))
 
 
 func _set_bus_linear(bus_name: String, linear: float) -> void:
@@ -197,28 +265,120 @@ func set_region(region_index: int) -> void:
 			_motif_active_is_a = not _motif_active_is_a
 			_motif_player = inc_m
 			_current_motif_path = motif_path
+			_breath_state = BreathState.ACTIVE
+			_breath_duck_amount = 0.0
+			_breath_timer = _pick_active_duration()
+			var target_motif_db: float = float(compute_landmark_mix(landmark_swell, stargaze_focus)["motif_db"])
 			if _play_music_player(inc_m, motif_path, -42.0, should_loop):
 				if is_inside_tree():
 					if _motif_tween != null:
 						_motif_tween.kill()
+					_motif_crossfading = true
 					_motif_tween = create_tween()
 					_motif_tween.set_parallel(true)
-					_motif_tween.tween_property(inc_m, "volume_db", -8.5, 2.4)
+					_motif_tween.tween_property(inc_m, "volume_db", target_motif_db, 2.4)
 					if out_m.playing:
 						_motif_tween.tween_property(out_m, "volume_db", -48.0, 2.4)
 						_motif_tween.chain().tween_callback(out_m.stop)
+					_motif_tween.chain().tween_callback(func() -> void: _motif_crossfading = false)
 				else:
-					inc_m.volume_db = -8.5
+					_motif_crossfading = false
+					inc_m.volume_db = target_motif_db
 
 
 func set_stargaze_focus(focus: float) -> void:
 	stargaze_focus = clampf(focus, 0.0, 1.0)
 	var mix: Dictionary = compute_stargaze_mix(stargaze_focus)
+	var lm_mix: Dictionary = compute_landmark_mix(landmark_swell, stargaze_focus)
 	var active_amb: AudioStreamPlayer = _amb_a if _amb_active_is_a else _amb_b
 	if active_amb != null:
 		active_amb.volume_db = float(mix["wind_duck_db"])
 	if _stargaze_player != null:
-		_stargaze_player.volume_db = float(mix["shimmer_db"])
+		_stargaze_player.volume_db = float(lm_mix["shimmer_db"])
+
+
+func set_landmark_swell(strength: float, source_id: String = "") -> void:
+	var key: String = source_id if not source_id.is_empty() else "__default__"
+	var clamped: float = clampf(strength, 0.0, 1.0)
+	if clamped <= 0.001:
+		_landmark_swell_sources.erase(key)
+	else:
+		_landmark_swell_sources[key] = clamped
+	var peak: float = 0.0
+	for v in _landmark_swell_sources.values():
+		peak = maxf(peak, float(v))
+	_landmark_swell_target = clampf(peak, 0.0, 1.0)
+
+
+func step_breathing_and_swell(delta: float) -> void:
+	var dt: float = maxf(delta, 0.0)
+	if dt <= 0.0:
+		return
+	if _cairn_suppress_timer > 0.0:
+		_cairn_suppress_timer = maxf(0.0, _cairn_suppress_timer - dt)
+
+	var swell_rate: float = SWELL_RATE_UP if _landmark_swell_target > landmark_swell else SWELL_RATE_DOWN
+	landmark_swell = move_toward(landmark_swell, _landmark_swell_target, swell_rate * dt)
+
+	if _is_breathing_suppressed():
+		if _breath_duck_amount > 0.0 or _breath_state != BreathState.ACTIVE:
+			_breath_state = BreathState.SWELLING
+			_breath_duck_amount = move_toward(_breath_duck_amount, 0.0, dt / maxf(BREATH_SWELL_SEC * 0.6, 0.5))
+			if _breath_duck_amount <= 0.001:
+				_breath_duck_amount = 0.0
+				_breath_state = BreathState.ACTIVE
+				_breath_timer = _pick_active_duration()
+	else:
+		match _breath_state:
+			BreathState.ACTIVE:
+				_breath_timer -= dt
+				if _breath_timer <= 0.0:
+					_breath_state = BreathState.DUCKING
+			BreathState.DUCKING:
+				_breath_duck_amount = move_toward(_breath_duck_amount, 1.0, dt / BREATH_DUCK_SEC)
+				if _breath_duck_amount >= 0.999:
+					_breath_duck_amount = 1.0
+					_breath_state = BreathState.REST
+					_breath_timer = _rng.randf_range(BREATH_REST_MIN_SEC, BREATH_REST_MAX_SEC)
+			BreathState.REST:
+				_breath_timer -= dt
+				if _breath_timer <= 0.0:
+					_breath_state = BreathState.SWELLING
+			BreathState.SWELLING:
+				_breath_duck_amount = move_toward(_breath_duck_amount, 0.0, dt / BREATH_SWELL_SEC)
+				if _breath_duck_amount <= 0.001:
+					_breath_duck_amount = 0.0
+					_breath_state = BreathState.ACTIVE
+					_breath_timer = _pick_active_duration()
+
+	_apply_dynamic_volumes()
+
+
+func _is_breathing_suppressed() -> bool:
+	return (
+		current_region_index == 6
+		or _cairn_suppress_timer > 0.0
+		or landmark_swell > 0.01
+		or _landmark_swell_target > 0.01
+	)
+
+
+func _pick_active_duration() -> float:
+	if _motif_player != null and _motif_player.stream != null:
+		var stream_len: float = _motif_player.stream.get_length()
+		if stream_len > 10.0:
+			return clampf(stream_len * _rng.randf_range(1.25, 1.75), BREATH_ACTIVE_MIN_SEC, BREATH_ACTIVE_MAX_SEC)
+	return _rng.randf_range(BREATH_ACTIVE_MIN_SEC, BREATH_ACTIVE_MAX_SEC)
+
+
+func _apply_dynamic_volumes() -> void:
+	var lm_mix: Dictionary = compute_landmark_mix(landmark_swell, stargaze_focus)
+	if not _motif_crossfading and _motif_player != null:
+		_motif_player.volume_db = lerpf(float(lm_mix["motif_db"]), MOTIF_REST_DB, _breath_duck_amount)
+	if _drone_player != null:
+		_drone_player.volume_db = float(lm_mix["drone_db"])
+	if _stargaze_player != null:
+		_stargaze_player.volume_db = float(lm_mix["shimmer_db"])
 
 
 func play_footstep(surface_type: String, _world_pos: Vector3 = Vector3.ZERO, is_brisk: bool = false) -> bool:
@@ -232,25 +392,35 @@ func play_footstep(surface_type: String, _world_pos: Vector3 = Vector3.ZERO, is_
 	return _play_sfx_path(path, vol_db, pitch)
 
 
-func play_raven_call(_world_pos: Vector3 = Vector3.ZERO) -> bool:
+func play_raven_call(world_pos: Vector3 = Vector3.ZERO) -> bool:
 	var path: String = RAVEN_PATHS[_raven_toggle % RAVEN_PATHS.size()]
 	_raven_toggle += 1
-	return _play_sfx_path(path, -9.0, _rng.randf_range(0.95, 1.05))
+	var pitch: float = _rng.randf_range(0.95, 1.05)
+	if world_pos != Vector3.ZERO:
+		return _play_sfx_3d_path(path, world_pos, -9.0, pitch, 10.0, 120.0)
+	return _play_sfx_path(path, -9.0, pitch)
 
 
-func play_hamlet_bell(_world_pos: Vector3 = Vector3.ZERO) -> bool:
+func play_hamlet_bell(world_pos: Vector3 = Vector3.ZERO) -> bool:
+	if world_pos != Vector3.ZERO:
+		return _play_sfx_3d_path(HAMLET_BELL_PATH, world_pos, -5.0, 1.0, 18.0, 220.0)
 	return _play_sfx_path(HAMLET_BELL_PATH, -5.0, 1.0)
 
 
-func play_wind_chime() -> bool:
-	return _play_sfx_path(WIND_CHIME_PATH, -12.0, _rng.randf_range(0.94, 1.06))
+func play_wind_chime(world_pos: Vector3 = Vector3.ZERO) -> bool:
+	var pitch: float = _rng.randf_range(0.94, 1.06)
+	if world_pos != Vector3.ZERO:
+		return _play_sfx_3d_path(WIND_CHIME_PATH, world_pos, -12.0, pitch, 6.0, 65.0)
+	return _play_sfx_path(WIND_CHIME_PATH, -12.0, pitch)
 
 
 func play_cairn_awakening() -> bool:
+	_cairn_suppress_timer = CAIRN_SUPPRESS_SEC
 	return _play_music_oneshot(CAIRN_CHIME_PATH, -8.0)
 
 
 func play_dawn_resolution() -> bool:
+	_cairn_suppress_timer = CAIRN_SUPPRESS_SEC
 	return _play_music_oneshot(DAWN_CHORD_PATH, -6.0)
 
 
@@ -305,4 +475,32 @@ func _play_sfx_path(path: String, vol_db: float, pitch_scale: float) -> bool:
 	p.pitch_scale = pitch_scale
 	if is_inside_tree():
 		p.play()
+	return true
+
+
+func _play_sfx_3d_path(
+	path: String,
+	world_pos: Vector3,
+	vol_db: float,
+	pitch_scale: float,
+	unit_size: float = 10.0,
+	max_distance: float = 120.0
+) -> bool:
+	var stream: AudioStream = _load_stream_safe(path)
+	if stream == null:
+		return false
+	if _sfx_3d_pool.is_empty():
+		return true
+	var p: AudioStreamPlayer3D = _sfx_3d_pool[_sfx_3d_cursor % _sfx_3d_pool.size()]
+	_sfx_3d_cursor += 1
+	p.stream = stream
+	p.volume_db = vol_db
+	p.pitch_scale = pitch_scale
+	p.unit_size = unit_size
+	p.max_distance = max_distance
+	if is_inside_tree():
+		p.global_position = world_pos
+		p.play()
+	else:
+		p.position = world_pos
 	return true

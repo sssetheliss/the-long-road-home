@@ -92,7 +92,7 @@ You wake beside a cold stone barrow in a deserted northern world. There is no HU
 
 #### Open Source & Credits
 
-- **Source Code (MIT):** [github.com/sssetheliss/the-long-road-home](https://github.com/sssetheliss/the-long-road-home)
+- **Original Code & Authorship:** `sssetheliss` (MIT License) — [github.com/sssetheliss/the-long-road-home](https://github.com/sssetheliss/the-long-road-home)
 - **Textures:** 1K CC0 PBR scanned materials from [Poly Haven](https://polyhaven.com/) (`brown_mud_rocks_01`, `aerial_rocks_04`, `bark_brown_02`, `dark_wooden_planks`, `mossy_cobblestone`, `wool_boucle`).
 - **3D Meshes & Runestone Textures:** Original procedural assets (`tools/generate_models.py`), MIT / CC0.
 - **Audio & Ambience:** 100% original procedural DSP synthesis (`tools/generate_audio.py`), MIT / CC0. Inspired purely by the mood of traditional Nordic folk music (*"The Road"* by Oliver Satyr & Kati Rán); **zero copyrighted recordings or melodies are used**.
@@ -103,8 +103,9 @@ You wake beside a cold stone barrow in a deserted northern world. There is no HU
 
 Built strictly on or after **January 1, 2027 (CT)** for **Asmongold's AI Game Jam** with no pre-existing code, levels, or paid commercial asset packs:
 
-- **Google Antigravity (Gemini / Google DeepMind):** Design spec, GDScript/GLSL shader authoring, JSON region & narrative data, procedural DSP audio script (`tools/generate_audio.py`), procedural 3D `.obj` & runestone texture script (`tools/generate_models.py`), CC0 PBR & 7-region pipeline scripts, automated tests, and documentation.
+- **Google Antigravity (Gemini / Google DeepMind):** Ideation & design spec, GDScript/GLSL shader authoring, JSON region & narrative data, procedural DSP audio synthesis (`tools/generate_audio.py`), procedural 3D `.obj` meshes & runestone textures (`tools/generate_models.py`), CC0 PBR & 7-region pipeline scripts, automated tests, release/documentation authoring, and trailer script/capture planning.
 - **Nano Banana (`image-generator`):** Cover and header banner key art on this itch.io page (`docs/itch_media/cover_630x500.png` and `docs/itch_media/banner_1200x320.png`).
+- **Trailer Production:** Captured from real in-game footage (no AI-fabricated gameplay). Any AI tooling used in trailer editing, captions, or production will be listed explicitly in `AI_DISCLOSURE.md` before submission.
 
 Full log: [`AI_DISCLOSURE.md`](https://github.com/sssetheliss/the-long-road-home/blob/main/AI_DISCLOSURE.md).
 
@@ -127,10 +128,11 @@ Full log: [`AI_DISCLOSURE.md`](https://github.com/sssetheliss/the-long-road-home
 - [ ] Keep visibility set to **Draft** until the final release build is ready
 
 ### Final Jam Submission (before Jan 28, 2027 CT)
-- [ ] Export final Windows `x86_64` release build (`--export-release "Windows Desktop"` — debug overlay stripped)
-- [ ] Zip to `build/the-long-road-home-win64.zip` and verify archive size is **≤ 512 MB**
+- [ ] Paste the jam verification token (`AJ27-...`) into the itch.io description and confirm the project is **NOT marked as a demo** (release date `>= Jan 1, 2027 CT`, free public page)
+- [ ] Export final Windows `x86_64` release build (`--export-release "Windows Desktop"` — debug overlay stripped, console wrapper disabled)
+- [ ] Zip to `build/the-long-road-home-win64.zip` and verify archive constraints: **≤ 512 MiB** (`536,870,912` bytes) compressed, **≤ 2 GiB** unpacked, **≤ 10,000** entries, zero nested `.zip`/symlinks/`tests/`/`tools/`/`docs/`/`*.import`
 - [ ] Upload `.zip` to itch.io and check **"This file will be played in the browser"** = *unchecked*, **"Windows"** platform = *checked*
 - [ ] Switch Release Status to **Released** and Visibility to **Public**
-- [ ] Record and link a **60+ s trailer** (with **≥ 30 s uncut continuous gameplay**, e.g. starry-night *Bone Causeway* walk + *Look to the Stars*)
-- [ ] Test downloading & launching the `.zip` from itch.io in a clean folder
-- [ ] Submit the public itch.io URL, trailer URL, and GitHub link on [https://joinaigamejam.com/#/](https://joinaigamejam.com/#/)
+- [ ] Record and upload a **55–60 s trailer** (**≤ 60 seconds strict maximum**, with **≥ 30 s continuous unedited gameplay**, e.g. starry-night *Bone Causeway* walk + *Look to the Stars*) to YouTube/Vimeo. **Trailer & description hygiene:** zero download links, zero QR codes, zero external instructions, zero directions to download elsewhere, and zero `"DM for build"` text.
+- [ ] Test downloading & launching the `.zip` from itch.io in a clean folder (verify clean launch and save/load)
+- [ ] Submit the public itch.io URL and trailer URL on [https://joinaigamejam.com/#/](https://joinaigamejam.com/#/) (no GitHub URL field exists on the portal). **Warning:** Do **NOT** paste `github.com` or any other URLs into `joinaigamejam.com` text fields (`description`, `instructions`, `disclosure`, `members`) — `text-links.js` (`hasExternalLink()`) explicitly blocks external links in those fields.

@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/hearthstone.tscn" id="3_hearth"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/echo_vignette.tscn" id="4_echo"]
 
 [sub_resource type="Curve3D" id="Curve3D_road"]
 bake_interval = 2.0
@@ -58,3 +59,10 @@ position = Vector3(-1.490, -7.841, -1033.711)
 
 [node name="Hearthstone" parent="." instance=ExtResource("3_hearth")]
 position = Vector3(-0.234, -1.902, -479.733)
+
+[node name="EchoVignette_01" parent="." instance=ExtResource("4_echo")]
+transform = Transform3D(-0.0621, 0, -0.9981, 0, 1, 0, 0.9981, 0, -0.0621, 25.779, 0.923, -251.028)
+prompt_label = "Inspect Cloak"
+echo_id = "echo_01"
+variant = "cloak"
+play_wind_chime_sfx = true

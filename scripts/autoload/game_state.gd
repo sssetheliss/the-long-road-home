@@ -16,8 +16,11 @@ const DEFAULT_SETTINGS: Dictionary = {
 	"master_vol": 0.85,
 	"music_vol": 0.78,
 	"ambience_vol": 0.55,
+	"sfx_vol": 0.85,
 	"mouse_sensitivity": 0.5,
 	"subtitles_enabled": true,
+	"invert_y": false,
+	"reduce_motion": false,
 	"gamma_brightness": 1.0,
 }
 
@@ -256,13 +259,13 @@ func load_from_path(path: String = DEFAULT_SAVE_PATH) -> bool:
 
 func _sanitize_setting(key: String, value: Variant) -> Variant:
 	match key:
-		"master_vol", "music_vol", "ambience_vol":
+		"master_vol", "music_vol", "ambience_vol", "sfx_vol":
 			return clampf(float(value), 0.0, 1.0)
 		"mouse_sensitivity":
 			return clampf(float(value), 0.1, 2.0)
 		"gamma_brightness":
 			return clampf(float(value), 0.6, 1.8)
-		"subtitles_enabled":
+		"subtitles_enabled", "invert_y", "reduce_motion":
 			return bool(value)
 		_:
 			return value

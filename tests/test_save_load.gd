@@ -99,8 +99,11 @@ func _test_save_load_roundtrip() -> void:
 	gs_write.update_setting("master_vol", 0.62)
 	gs_write.update_setting("music_vol", 0.44)
 	gs_write.update_setting("ambience_vol", 0.91)
+	gs_write.update_setting("sfx_vol", 0.37)
 	gs_write.update_setting("mouse_sensitivity", 1.35)
 	gs_write.update_setting("subtitles_enabled", false)
+	gs_write.update_setting("invert_y", true)
+	gs_write.update_setting("reduce_motion", true)
 	gs_write.update_setting("gamma_brightness", 1.28)
 
 	var err: Error = gs_write.save_to_path(TEMP_SAVE_PATH)
@@ -119,10 +122,43 @@ func _test_save_load_roundtrip() -> void:
 	_assert_true(absf(float(gs_read.settings["master_vol"]) - 0.62) < 0.001, "master_vol round-trip")
 	_assert_true(absf(float(gs_read.settings["music_vol"]) - 0.44) < 0.001, "music_vol round-trip")
 	_assert_true(absf(float(gs_read.settings["ambience_vol"]) - 0.91) < 0.001, "ambience_vol round-trip")
+	_assert_true(absf(float(gs_read.settings["sfx_vol"]) - 0.37) < 0.001, "sfx_vol round-trip")
 	_assert_true(absf(float(gs_read.settings["mouse_sensitivity"]) - 1.35) < 0.001, "mouse_sensitivity round-trip")
 	_assert_eq(bool(gs_read.settings["subtitles_enabled"]), false, "subtitles_enabled round-trip")
+	_assert_eq(bool(gs_read.settings["invert_y"]), true, "invert_y round-trip")
+	_assert_eq(bool(gs_read.settings["reduce_motion"]), true, "reduce_motion round-trip")
 	_assert_true(absf(float(gs_read.settings["gamma_brightness"]) - 1.28) < 0.001, "gamma_brightness round-trip")
+	gs_read.update_setting("sfx_vol", 1.8)
+	_assert_true(absf(float(gs_read.settings["sfx_vol"]) - 1.0) < 0.001, "sfx_vol clamps upper bound")
+	gs_read.update_setting("sfx_vol", -0.5)
+	_assert_true(absf(float(gs_read.settings["sfx_vol"]) - 0.0) < 0.001, "sfx_vol clamps lower bound")
 	gs_read.free()
+
+	# Schema v1 backward-compatibility: older save missing sfx_vol/invert_y/reduce_motion
+	_cleanup_temp_file()
+	_write_raw(TEMP_SAVE_PATH, """{
+		"schema_version": 1,
+		"current_region_index": 2,
+		"unlocked_constellations_mask": 3,
+		"visited_echoes": ["echo_01"],
+		"journey_completed": false,
+		"settings": {
+			"master_vol": 0.72,
+			"music_vol": 0.65,
+			"ambience_vol": 0.48,
+			"mouse_sensitivity": 0.8,
+			"subtitles_enabled": true,
+			"gamma_brightness": 1.1
+		}
+	}""")
+	var gs_legacy: Node = GameStateScript.new()
+	_assert_true(gs_legacy.load_from_path(TEMP_SAVE_PATH), "Legacy v1 save without #65 keys loads cleanly")
+	_assert_eq(gs_legacy.current_region_index, 2, "Legacy v1 region preserved")
+	_assert_true(absf(float(gs_legacy.settings["master_vol"]) - 0.72) < 0.001, "Legacy v1 master_vol preserved")
+	_assert_true(absf(float(gs_legacy.settings["sfx_vol"]) - 0.85) < 0.001, "Legacy v1 defaults sfx_vol to 0.85")
+	_assert_eq(bool(gs_legacy.settings["invert_y"]), false, "Legacy v1 defaults invert_y to false")
+	_assert_eq(bool(gs_legacy.settings["reduce_motion"]), false, "Legacy v1 defaults reduce_motion to false")
+	gs_legacy.free()
 
 
 func _test_corrupt_and_missing_recovery() -> void:

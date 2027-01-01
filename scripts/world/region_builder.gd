@@ -4,6 +4,9 @@ extends RefCounted
 const SAMPLE_STEP_M: float = 6.0
 const ROAD_HALF_WIDTH: float = 2.6
 const LATERAL_OFFSETS: Array[float] = [2.5, 5.2, 11.5, 22.0, 38.0, 62.0]
+const CHUNK_LENGTH_M: float = 175.0
+const SCATTER_VIS_RANGE_END: float = 210.0
+const SCATTER_VIS_RANGE_MARGIN: float = 35.0
 
 const DEAD_PINE_PATH: String = "res://assets_cc0/meshes/dead_pine.obj"
 const BOULDER_PATH: String = "res://assets_cc0/meshes/boulder_granite.obj"
@@ -14,6 +17,7 @@ const RUIN_ARCH_PATH: String = "res://assets_cc0/meshes/ruin_arch_collapsed.obj"
 const ROCK_CLUSTER_PATH: String = "res://assets_cc0/meshes/rock_cluster.obj"
 const BURNT_COTTAGE_PATH: String = "res://assets_cc0/meshes/ruined_cottage_burnt.obj"
 const BARROW_MOUND_PATH: String = "res://assets_cc0/meshes/awakening_barrow_mound.obj"
+const FALLEN_BRIDGE_PIER_PATH: String = "res://assets_cc0/meshes/fallen_bridge_pier.obj"
 
 
 static func build_region_geometry(region: RegionRoot) -> Node3D:
@@ -327,7 +331,8 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	var ruin_pillar_mesh: Mesh = _load_mesh_or_fallback(RUIN_PILLAR_PATH, _make_box_mesh(Vector3(0.9, 3.2, 0.9)))
 	var ruin_arch_mesh: Mesh = _load_mesh_or_fallback(RUIN_ARCH_PATH, _make_box_mesh(Vector3(3.8, 3.0, 1.0)))
 
-	# Shared collider shapes for physical props
+	# Shared collider shapes & per-pass quantized Shape3D bucket cache
+	var shape_cache: Dictionary = {}
 	var boulder_col: SphereShape3D = SphereShape3D.new()
 	boulder_col.radius = 0.72
 	var cluster_col: CylinderShape3D = CylinderShape3D.new()
@@ -346,13 +351,13 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	post_col.size = Vector3(0.24, 1.9, 0.24)
 
 	# Organic faceted granite boulders along the road shoulders
-	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 115, 3.8, 19.0, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region, 4.0, boulder_col, Vector3(0, 0.35, 0), true)
+	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 115, 3.8, 19.0, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region, 4.0, boulder_col, Vector3(0, 0.35, 0), true, shape_cache)
 
 	if region.biome_type != "causeway":
 		# Low half-buried weathered granite verge stones delineating the road edge (non-blocking ankle detail)
-		_scatter_multimesh(root, "RoadsideVergeStones", curve, total_len, 75, 2.75, 3.6, rng, boulder_mesh, rock_mat, Vector3(0.45, 0.20, 0.45), Vector3(0.95, 0.42, 0.95), region, 2.95)
+		_scatter_multimesh(root, "RoadsideVergeStones", curve, total_len, 75, 2.75, 3.6, rng, boulder_mesh, rock_mat, Vector3(0.45, 0.20, 0.45), Vector3(0.95, 0.42, 0.95), region, 2.95, null, Vector3.ZERO, false, shape_cache)
 		# Dense multi-boulder granite glacial outcrops across off-path hillsides
-		_scatter_multimesh(root, "HillsideRockOutcrops", curve, total_len, 135, 11.0, 54.0, rng, rock_cluster_mesh, rock_mat, Vector3(0.75, 0.72, 0.75), Vector3(2.1, 1.95, 2.1), region, 7.5, cluster_col, Vector3(0, 0.65, 0), true)
+		_scatter_multimesh(root, "HillsideRockOutcrops", curve, total_len, 135, 11.0, 54.0, rng, rock_cluster_mesh, rock_mat, Vector3(0.75, 0.72, 0.75), Vector3(2.1, 1.95, 2.1), region, 7.5, cluster_col, Vector3(0, 0.65, 0), true, shape_cache)
 
 		var wall_count: int = 24
 		var pillar_count: int = 18
@@ -370,9 +375,9 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 				wall_count = 26; pillar_count = 20; arch_count = 7
 			"threshold":
 				wall_count = 18; pillar_count = 14; arch_count = 5
-		_scatter_multimesh(root, "OffPathRuinWalls", curve, total_len, wall_count, 10.0, 44.0, rng, ruin_wall_mesh, rock_mat, Vector3(0.85, 0.85, 0.85), Vector3(1.35, 1.25, 1.25), region, 7.5, wall_col, Vector3(0, 0.95, 0), true)
-		_scatter_multimesh(root, "OffPathRuinPillars", curve, total_len, pillar_count, 10.5, 46.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.85, 0.8, 0.85), Vector3(1.3, 1.35, 1.3), region, 6.5, pillar_col, Vector3(0, 1.3, 0), true)
-		_scatter_multimesh(root, "OffPathRuinArches", curve, total_len, arch_count, 12.0, 42.0, rng, ruin_arch_mesh, rock_mat, Vector3(0.9, 0.9, 0.9), Vector3(1.25, 1.22, 1.22), region, 8.5, arch_col, Vector3(0, 1.3, 0), true)
+		_scatter_multimesh(root, "OffPathRuinWalls", curve, total_len, wall_count, 10.0, 44.0, rng, ruin_wall_mesh, rock_mat, Vector3(0.85, 0.85, 0.85), Vector3(1.35, 1.25, 1.25), region, 7.5, wall_col, Vector3(0, 0.95, 0), true, shape_cache)
+		_scatter_multimesh(root, "OffPathRuinPillars", curve, total_len, pillar_count, 10.5, 46.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.85, 0.8, 0.85), Vector3(1.3, 1.35, 1.3), region, 6.5, pillar_col, Vector3(0, 1.3, 0), true, shape_cache)
+		_scatter_multimesh(root, "OffPathRuinArches", curve, total_len, arch_count, 12.0, 42.0, rng, ruin_arch_mesh, rock_mat, Vector3(0.9, 0.9, 0.9), Vector3(1.25, 1.22, 1.22), region, 8.5, arch_col, Vector3(0, 1.3, 0), true, shape_cache)
 
 	match region.biome_type:
 		"barrow":
@@ -381,49 +386,96 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 			_build_awakening_barrow_site(root, entry_fr["pos"], entry_fr["fwd"], entry_fr["right"], rock_mat, bark_mat, ruin_pillar_mesh, rock_cluster_mesh, pine_mesh)
 			var start_fr: Dictionary = _sample_frame(curve, 14.0, total_len)
 			_add_stone_lintel(root, start_fr["pos"], start_fr["fwd"], rock_mat)
-			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
+			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false, shape_cache)
 		"pines":
-			_scatter_multimesh(root, "DeadPines", curve, total_len, 190, 4.8, 28.0, rng, pine_mesh, bark_mat, Vector3(0.75, 0.72, 0.75), Vector3(1.45, 1.55, 1.45), region, 4.5, trunk_col, Vector3(0, 2.0, 0), false)
-			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.4, 3.9, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1), region, 3.3, post_col, Vector3(0, 0.9, 0), false)
+			_scatter_multimesh(root, "DeadPines", curve, total_len, 190, 4.8, 28.0, rng, pine_mesh, bark_mat, Vector3(0.75, 0.72, 0.75), Vector3(1.45, 1.55, 1.45), region, 4.5, trunk_col, Vector3(0, 2.0, 0), false, shape_cache)
+			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.4, 3.9, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1), region, 3.3, post_col, Vector3(0, 0.9, 0), false, shape_cache)
 			_add_puddles(root, curve, total_len, 6, rng)
 		"stones":
-			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 6.2, 22.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.9, 1.25, 0.9), Vector3(1.5, 2.1, 1.4), region, 6.0, pillar_col, Vector3(0, 1.5, 0), true)
-			_add_stone_circle(root, curve, total_len * 0.65, rock_mat, ruin_pillar_mesh, pillar_col)
+			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 6.2, 22.0, rng, ruin_pillar_mesh, rock_mat, Vector3(0.9, 1.25, 0.9), Vector3(1.5, 2.1, 1.4), region, 6.0, pillar_col, Vector3(0, 1.5, 0), true, shape_cache)
+			_add_stone_circle(root, curve, total_len * 0.65, rock_mat, ruin_pillar_mesh, pillar_col, shape_cache)
 		"hamlet":
 			_build_hamlet_cottages(root, curve, total_len, rng, charred_mat, region)
 			_add_puddles(root, curve, total_len, 4, rng)
 		"causeway":
-			_build_mire_water_and_silhouettes(root, curve, total_len, rng, wood_mat, region)
+			_build_mire_water_and_silhouettes(root, curve, total_len, rng, wood_mat, region, shape_cache)
 		"ridge":
-			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 6.5, 22.0, rng, rock_cluster_mesh, rock_mat, Vector3(1.1, 1.3, 1.1), Vector3(2.2, 2.5, 2.2), region, 6.5, cluster_col, Vector3(0, 0.85, 0), true)
-			var mid_fr: Dictionary = _sample_frame(curve, total_len * 0.45, total_len)
-			_add_stone_lintel(root, mid_fr["pos"], mid_fr["fwd"], rock_mat)
+			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 6.5, 22.0, rng, rock_cluster_mesh, rock_mat, Vector3(1.1, 1.3, 1.1), Vector3(2.2, 2.5, 2.2), region, 6.5, cluster_col, Vector3(0, 0.85, 0), true, shape_cache)
+			_build_fallen_bridge(root, curve, total_len * 0.45, region, rock_mat, ruin_wall_mesh, rock_cluster_mesh, boulder_mesh, shape_cache)
 		"threshold":
 			var end_fr: Dictionary = _sample_frame(curve, total_len - 2.0, total_len)
 			_build_threshold_cottage(root, end_fr["pos"], end_fr["fwd"], wood_mat, roof_mat, rock_mat)
 			_build_endcap_terrain(root, end_fr["pos"], end_fr["fwd"], end_fr["right"], region.transform.origin, earth_mat, 155.0, "EndBackTerrain")
 			_build_threshold_backdrop_forest(root, end_fr["pos"], end_fr["fwd"], end_fr["right"], rock_mat, bark_mat, rock_cluster_mesh, pine_mesh)
-			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
+			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false, shape_cache)
 
 
-static func _make_scaled_shape(template: Shape3D, sx: float, sy: float, sz: float) -> Shape3D:
+static func _make_scaled_shape(template: Shape3D, sx: float, sy: float, sz: float, shape_cache: Dictionary = {}) -> Shape3D:
 	# Always keep CollisionShape3D transform orthonormal (unit scale) so Godot 4 physics
 	# never generates invalid penetration normals from non-uniformly scaled spheres/cylinders.
+	# Quantize scale factors to 0.1 buckets and cache Shape3D instances per pass.
+	var tpl_id: int = template.get_instance_id()
 	if template is SphereShape3D:
+		var q_r: int = maxi(1, int(round(clampf(minf(sx, sz), 0.65, 1.8) * 10.0)))
+		var key: String = "%d:s:%d" % [tpl_id, q_r]
+		if shape_cache.has(key):
+			return shape_cache[key] as Shape3D
 		var sp: SphereShape3D = SphereShape3D.new()
-		sp.radius = (template as SphereShape3D).radius * clampf(minf(sx, sz), 0.65, 1.8)
+		sp.radius = (template as SphereShape3D).radius * (float(q_r) * 0.1)
+		shape_cache[key] = sp
 		return sp
 	if template is CylinderShape3D:
+		var q_r: int = maxi(1, int(round(clampf(minf(sx, sz), 0.65, 1.8) * 10.0)))
+		var q_h: int = maxi(1, int(round(clampf(sy, 0.7, 2.0) * 10.0)))
+		var key: String = "%d:c:%d:%d" % [tpl_id, q_r, q_h]
+		if shape_cache.has(key):
+			return shape_cache[key] as Shape3D
 		var cy: CylinderShape3D = CylinderShape3D.new()
-		cy.radius = (template as CylinderShape3D).radius * clampf(minf(sx, sz), 0.65, 1.8)
-		cy.height = (template as CylinderShape3D).height * clampf(sy, 0.7, 2.0)
+		cy.radius = (template as CylinderShape3D).radius * (float(q_r) * 0.1)
+		cy.height = (template as CylinderShape3D).height * (float(q_h) * 0.1)
+		shape_cache[key] = cy
 		return cy
 	if template is BoxShape3D:
+		var q_x: int = maxi(1, int(round(clampf(sx, 0.3, 3.0) * 10.0)))
+		var q_y: int = maxi(1, int(round(clampf(sy, 0.3, 3.0) * 10.0)))
+		var q_z: int = maxi(1, int(round(clampf(sz, 0.3, 3.0) * 10.0)))
+		var key: String = "%d:b:%d:%d:%d" % [tpl_id, q_x, q_y, q_z]
+		if shape_cache.has(key):
+			return shape_cache[key] as Shape3D
 		var bx: BoxShape3D = BoxShape3D.new()
 		var base_sz: Vector3 = (template as BoxShape3D).size
-		bx.size = Vector3(base_sz.x * sx, base_sz.y * sy, base_sz.z * sz)
+		bx.size = Vector3(base_sz.x * (float(q_x) * 0.1), base_sz.y * (float(q_y) * 0.1), base_sz.z * (float(q_z) * 0.1))
+		shape_cache[key] = bx
 		return bx
 	return template
+
+
+static func _compute_chunk_custom_aabb(transforms: Array[Transform3D], mesh: Mesh) -> AABB:
+	var pad_xz: float = 4.0
+	var pad_y_min: float = -2.0
+	var pad_y_max: float = 6.0
+	if mesh != null:
+		var ma: AABB = mesh.get_aabb()
+		if ma.size != Vector3.ZERO:
+			var max_lat: float = maxf(absf(ma.position.x), absf(ma.end.x))
+			max_lat = maxf(max_lat, maxf(absf(ma.position.z), absf(ma.end.z)))
+			pad_xz = clampf(max_lat * 1.4, 3.0, 12.0)
+			pad_y_min = clampf(ma.position.y * 1.5 - 1.0, -6.0, 0.0)
+			pad_y_max = clampf(ma.end.y * 1.6 + 1.0, 3.0, 22.0)
+	var first_o: Vector3 = transforms[0].origin
+	var min_v: Vector3 = first_o
+	var max_v: Vector3 = first_o
+	for xf in transforms:
+		var o: Vector3 = xf.origin
+		min_v.x = minf(min_v.x, o.x)
+		min_v.y = minf(min_v.y, o.y)
+		min_v.z = minf(min_v.z, o.z)
+		max_v.x = maxf(max_v.x, o.x)
+		max_v.y = maxf(max_v.y, o.y)
+		max_v.z = maxf(max_v.z, o.z)
+	min_v += Vector3(-pad_xz, pad_y_min, -pad_xz)
+	max_v += Vector3(pad_xz, pad_y_max, pad_xz)
+	return AABB(min_v, max_v - min_v)
 
 
 static func _scatter_multimesh(
@@ -443,16 +495,13 @@ static func _scatter_multimesh(
 	min_road_clearance: float = 4.2,
 	collider_shape: Shape3D = null,
 	collider_local_offset: Vector3 = Vector3.ZERO,
-	scale_collider: bool = false
+	scale_collider: bool = false,
+	shape_cache: Dictionary = {}
 ) -> void:
 	var is_causeway: bool = region.biome_type == "causeway"
 	var world_origin: Vector3 = region.transform.origin
 
-	var mm: MultiMesh = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = count
-
+	var chunk_buckets: Dictionary = {}
 	var col_body: StaticBody3D = null
 	if collider_shape != null:
 		col_body = StaticBody3D.new()
@@ -460,7 +509,7 @@ static func _scatter_multimesh(
 		col_body.collision_layer = 1
 		col_body.collision_mask = 0
 
-	for i in range(count):
+	for _i in range(count):
 		var d: float = 0.0
 		var off: float = 0.0
 		var side: float = 1.0
@@ -496,21 +545,45 @@ static func _scatter_multimesh(
 			var sink_offset: float = 0.30 if off >= 10.0 else 0.15
 			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, weights.y, weights.x) - sink_offset
 		var xf: Transform3D = Transform3D(basis, Vector3(p.x, ground_y, p.z))
-		mm.set_instance_transform(i, xf)
+
+		var chunk_idx: int = int(floor(d / CHUNK_LENGTH_M))
+		if not chunk_buckets.has(chunk_idx):
+			var empty_list: Array[Transform3D] = []
+			chunk_buckets[chunk_idx] = empty_list
+		(chunk_buckets[chunk_idx] as Array[Transform3D]).append(xf)
 
 		if col_body != null:
 			var cs: CollisionShape3D = CollisionShape3D.new()
-			cs.shape = _make_scaled_shape(collider_shape, sx, sy, sz) if scale_collider else collider_shape
+			cs.shape = _make_scaled_shape(collider_shape, sx, sy, sz, shape_cache) if scale_collider else collider_shape
 			var rot_b: Basis = Basis().rotated(Vector3.UP, yaw)
 			var y_off: float = collider_local_offset.y * (sy if scale_collider else 1.0)
 			cs.transform = Transform3D(rot_b, Vector3(p.x, ground_y + y_off, p.z))
 			col_body.add_child(cs)
 
-	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	root.add_child(mmi)
+	var sorted_keys: Array = chunk_buckets.keys()
+	sorted_keys.sort()
+	var single_chunk: bool = sorted_keys.size() == 1
+	for k in sorted_keys:
+		var chunk_idx: int = int(k)
+		var xf_list: Array[Transform3D] = chunk_buckets[k]
+		if xf_list.is_empty():
+			continue
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = xf_list.size()
+		for j in range(xf_list.size()):
+			mm.set_instance_transform(j, xf_list[j])
+		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		mmi.name = node_name if single_chunk else ("%s_Chunk_%d" % [node_name, chunk_idx])
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.custom_aabb = _compute_chunk_custom_aabb(xf_list, mesh)
+		mmi.visibility_range_end = SCATTER_VIS_RANGE_END
+		mmi.visibility_range_end_margin = SCATTER_VIS_RANGE_MARGIN
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		root.add_child(mmi)
+
 	if col_body != null:
 		root.add_child(col_body)
 
@@ -560,7 +633,7 @@ static func _add_stone_lintel(root: Node3D, pos: Vector3, fwd: Vector3, mat: Mat
 	root.add_child(arch)
 
 
-static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Material, pillar_mesh: Mesh, pillar_col: Shape3D) -> void:
+static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Material, pillar_mesh: Mesh, pillar_col: Shape3D, shape_cache: Dictionary = {}) -> void:
 	var fr: Dictionary = _sample_frame(curve, dist, curve.get_baked_length())
 	var center: Vector3 = fr["pos"]
 	var circle: Node3D = Node3D.new()
@@ -587,12 +660,156 @@ static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Ma
 		circle.add_child(s)
 
 		var cs: CollisionShape3D = CollisionShape3D.new()
-		cs.shape = _make_scaled_shape(pillar_col, 1.25, sy, 1.25)
+		cs.shape = _make_scaled_shape(pillar_col, 1.25, sy, 1.25, shape_cache)
 		cs.position = local_p + Vector3(0.0, 1.5 * sy, 0.0)
 		cs.rotation.y = -a
 		col_body.add_child(cs)
 	circle.add_child(col_body)
 	root.add_child(circle)
+
+
+static func _build_fallen_bridge(
+	root: Node3D,
+	curve: Curve3D,
+	dist: float,
+	region: RegionRoot,
+	rock_mat: Material,
+	wall_mesh: Mesh,
+	cluster_mesh: Mesh,
+	boulder_mesh: Mesh,
+	shape_cache: Dictionary = {}
+) -> void:
+	var total_len: float = curve.get_baked_length()
+	var fr: Dictionary = _sample_frame(curve, dist, total_len)
+	var center: Vector3 = fr["pos"]
+	var fwd: Vector3 = fr["fwd"]
+	var right: Vector3 = fr["right"]
+	var world_origin: Vector3 = region.transform.origin
+	var weights: Vector2 = _compute_region_terrain_weights(region.biome_type, dist, total_len)
+
+	var bridge: Node3D = Node3D.new()
+	bridge.name = "FallenBridge"
+	bridge.position = center
+	var yaw: float = atan2(-fwd.x, -fwd.z)
+	bridge.rotation.y = yaw
+
+	var col_body: StaticBody3D = StaticBody3D.new()
+	col_body.name = "SolidCollider"
+	col_body.collision_layer = 1
+	col_body.collision_mask = 0
+
+	var pier_mesh: Mesh = _load_mesh_or_fallback(FALLEN_BRIDGE_PIER_PATH, _make_box_mesh(Vector3(3.4, 5.2, 4.6)))
+	var pier_col: BoxShape3D = BoxShape3D.new()
+	pier_col.size = Vector3(3.4, 5.2, 4.6)
+	var slab_col: BoxShape3D = BoxShape3D.new()
+	slab_col.size = Vector3(3.2, 0.95, 2.2)
+	var wing_col: BoxShape3D = BoxShape3D.new()
+	wing_col.size = Vector3(4.2, 2.1, 0.75)
+
+	# Helper closure via local variables: convert local offset to region-space for road/terrain checks
+	var basis_inv: Basis = Basis().rotated(Vector3.UP, yaw)
+
+	# Twin primary weathered stone abutments flanking the road (inner faces >= 5.5m from centerline)
+	for side_val in [-1.0, 1.0]:
+		var lat: float = 7.4
+		var local_p: Vector3 = Vector3(lat * side_val, 0.0, 0.0)
+		var world_p: Vector3 = center + right * (lat * side_val)
+		var bank_y: float = _world_bank_height(world_origin.x + world_p.x, world_origin.z + world_p.z, lat, side_val, weights.y, weights.x)
+		local_p.y = bank_y - 0.35
+
+		var pier: MeshInstance3D = MeshInstance3D.new()
+		pier.name = "BridgeAbutment_%s" % ("L" if side_val < 0.0 else "R")
+		pier.mesh = pier_mesh
+		pier.material_override = rock_mat
+		pier.position = local_p
+		# Rotate right pier so both fractured arch springers face INWARD toward the gap
+		pier.rotation.y = 0.0 if side_val < 0.0 else PI
+		bridge.add_child(pier)
+
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		cs.shape = _make_scaled_shape(pier_col, 1.0, 1.0, 1.0, shape_cache)
+		cs.position = local_p + Vector3(0.0, 2.4, 0.0)
+		col_body.add_child(cs)
+
+		# Wing parapet walls running along the approach beside each abutment
+		for z_off in [-6.8, 6.8]:
+			var w_local: Vector3 = Vector3(6.6 * side_val, 0.0, z_off)
+			var w_reg: Vector3 = center + basis_inv * w_local
+			var nearest_w: Vector3 = curve.get_closest_point(w_reg)
+			if Vector2(w_reg.x - nearest_w.x, w_reg.z - nearest_w.z).length() < 4.8:
+				continue
+			w_local.y = _world_bank_height(world_origin.x + w_reg.x, world_origin.z + w_reg.z, 6.6, side_val, weights.y, weights.x) - 0.25
+			var wing: MeshInstance3D = MeshInstance3D.new()
+			wing.mesh = wall_mesh
+			wing.material_override = rock_mat
+			wing.position = w_local
+			wing.rotation = Vector3(0.0, PI * 0.5 + (0.06 * side_val), 0.04 * side_val)
+			wing.scale = Vector3(1.15, 1.05, 1.05)
+			bridge.add_child(wing)
+
+			var w_cs: CollisionShape3D = CollisionShape3D.new()
+			w_cs.shape = _make_scaled_shape(wing_col, 1.15, 1.05, 1.05, shape_cache)
+			w_cs.transform = Transform3D(Basis().rotated(Vector3.UP, PI * 0.5), w_local + Vector3(0.0, 0.95, 0.0))
+			col_body.add_child(w_cs)
+
+	# Secondary collapsed span piers further down both slopes + tumbled masonry slabs
+	var slab_specs: Array = [
+		[-12.8, 1.2, 0.24, -0.18, 1.1],
+		[13.4, -1.8, -0.31, 0.14, 1.15],
+		[-9.6, 5.2, 0.18, 0.26, 0.95],
+		[9.8, -5.4, -0.22, -0.20, 0.9],
+	]
+	for idx_s in range(slab_specs.size()):
+		var spec: Array = slab_specs[idx_s]
+		var sx_off: float = float(spec[0])
+		var sz_off: float = float(spec[1])
+		var s_side: float = -1.0 if sx_off < 0.0 else 1.0
+		var s_local: Vector3 = Vector3(sx_off, 0.0, sz_off)
+		var s_reg: Vector3 = center + basis_inv * s_local
+		var nearest_s: Vector3 = curve.get_closest_point(s_reg)
+		if Vector2(s_reg.x - nearest_s.x, s_reg.z - nearest_s.z).length() < 4.8:
+			continue
+		var s_lat: float = absf(sx_off)
+		s_local.y = _world_bank_height(world_origin.x + s_reg.x, world_origin.z + s_reg.z, s_lat, s_side, weights.y, weights.x) - 0.18
+
+		var sc: float = float(spec[4])
+		var slab: MeshInstance3D = MeshInstance3D.new()
+		slab.mesh = _make_box_mesh(Vector3(3.2, 0.95, 2.2))
+		slab.material_override = rock_mat
+		slab.position = s_local + Vector3(0.0, 0.35 * sc, 0.0)
+		slab.rotation = Vector3(float(spec[2]), float(idx_s) * 0.65, float(spec[3]))
+		slab.scale = Vector3(sc, sc, sc)
+		bridge.add_child(slab)
+
+		var s_cs: CollisionShape3D = CollisionShape3D.new()
+		s_cs.shape = _make_scaled_shape(slab_col, sc, sc, sc, shape_cache)
+		s_cs.transform = Transform3D(Basis().rotated(Vector3.UP, float(idx_s) * 0.65), s_local + Vector3(0.0, 0.35 * sc, 0.0))
+		col_body.add_child(s_cs)
+
+	# Scattered rubble clusters around the abutments
+	var rubble_specs: Array = [[-6.2, 4.4, 0.85], [6.4, -4.6, 0.9], [-10.5, -3.2, 1.35], [10.8, 3.6, 1.25]]
+	for ri in range(rubble_specs.size()):
+		var rs: Array = rubble_specs[ri]
+		var rx_off: float = float(rs[0])
+		var rz_off: float = float(rs[1])
+		var r_side: float = -1.0 if rx_off < 0.0 else 1.0
+		var r_local: Vector3 = Vector3(rx_off, 0.0, rz_off)
+		var r_reg: Vector3 = center + basis_inv * r_local
+		var nearest_r: Vector3 = curve.get_closest_point(r_reg)
+		if Vector2(r_reg.x - nearest_r.x, r_reg.z - nearest_r.z).length() < 4.2:
+			continue
+		r_local.y = _world_bank_height(world_origin.x + r_reg.x, world_origin.z + r_reg.z, absf(rx_off), r_side, weights.y, weights.x) - 0.25
+		var r_mi: MeshInstance3D = MeshInstance3D.new()
+		r_mi.mesh = cluster_mesh if ri >= 2 else boulder_mesh
+		r_mi.material_override = rock_mat
+		r_mi.position = r_local
+		var rsc: float = float(rs[2])
+		r_mi.scale = Vector3(rsc, rsc * 0.85, rsc)
+		r_mi.rotation.y = float(ri) * 1.3
+		bridge.add_child(r_mi)
+
+	bridge.add_child(col_body)
+	root.add_child(bridge)
 
 
 static func _add_puddles(root: Node3D, curve: Curve3D, total_len: float, count: int, rng: RandomNumberGenerator) -> void:
@@ -670,7 +887,7 @@ static func _build_hamlet_cottages(root: Node3D, curve: Curve3D, total_len: floa
 		root.add_child(cottage)
 
 
-static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, wood_mat: Material, region: RegionRoot) -> void:
+static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, wood_mat: Material, region: RegionRoot, shape_cache: Dictionary = {}) -> void:
 	var mid_fr: Dictionary = _sample_frame(curve, total_len * 0.5, total_len)
 	var water: MeshInstance3D = MeshInstance3D.new()
 	water.name = "MireMirrorWater"
@@ -713,11 +930,11 @@ static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, tota
 	guard_body.add_child(guard_cs)
 	root.add_child(guard_body)
 
-	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1), region, 2.65)
+	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1), region, 2.65, null, Vector3.ZERO, false, shape_cache)
 
 	var ghost_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("ghost_silhouette")
 	var ghost_mesh: Mesh = _load_mesh_or_fallback("res://assets_cc0/meshes/traveler_cloaked.obj", _make_trunk_mesh(1.9, 0.36))
-	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, ghost_mesh, ghost_mat, Vector3(1.0, 1.0, 1.0), Vector3(1.12, 1.18, 1.12), region, 6.5)
+	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, ghost_mesh, ghost_mat, Vector3(1.0, 1.0, 1.0), Vector3(1.12, 1.18, 1.12), region, 6.5, null, Vector3.ZERO, false, shape_cache)
 
 
 static func _build_threshold_cottage(root: Node3D, pos: Vector3, fwd: Vector3, wood_mat: Material, roof_mat: Material, rock_mat: Material) -> void:

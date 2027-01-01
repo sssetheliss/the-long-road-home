@@ -1,8 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/vista_zone.tscn" id="3_vista"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/echo_vignette.tscn" id="4_echo"]
 
 [sub_resource type="Curve3D" id="Curve3D_road"]
 bake_interval = 2.0
@@ -63,3 +64,10 @@ target_distance = 9.2
 target_height = 3.1
 target_fov = 76.0
 pitch_bias_deg = -3.0
+
+[node name="EchoVignette_04" parent="." instance=ExtResource("4_echo")]
+transform = Transform3D(0.0432, 0, 0.9991, 0, 1, 0, -0.9991, 0, 0.0432, 4.298, 0.156, -286.024)
+prompt_label = "Inspect Lantern"
+echo_id = "echo_04"
+variant = "lantern"
+play_wind_chime_sfx = true

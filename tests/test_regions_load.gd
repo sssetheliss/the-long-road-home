@@ -1,5 +1,7 @@
 extends SceneTree
 
+const GameStateScript = preload("res://scripts/autoload/game_state.gd")
+
 var _failures: int = 0
 
 
@@ -7,6 +9,7 @@ func _init() -> void:
 	print("=== test_regions_load.gd ===")
 	_test_cc0_textures_and_library()
 	_test_all_seven_regions()
+	_test_echoes_and_persistence()
 	_test_world_streamer_stitching()
 
 	if _failures > 0:
@@ -94,9 +97,56 @@ func _test_all_seven_regions() -> void:
 		if i == 6:
 			_assert_true(r.get_ending_threshold() is EndingThreshold, "Region 7 has EndingThreshold")
 
+		var t_start_us: int = Time.get_ticks_usec()
 		r.ensure_geometry_built()
+		var build_ms: float = float(Time.get_ticks_usec() - t_start_us) / 1000.0
+		print("  build_region_geometry(%s): %.1f ms" % [ids[i], build_ms])
+		_assert_true(build_ms < 250.0, "build_region_geometry(%s) must complete in < 250 ms (got %.1f ms)" % [ids[i], build_ms])
+
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadMesh") is MeshInstance3D, "Built RoadMesh: %s" % ids[i])
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadCollider") is StaticBody3D, "Built RoadCollider: %s" % ids[i])
+
+		# Issue #64: Verify chunked MultiMeshInstance3Ds have visibility_range_end, custom_aabb <= 260m, and instance span <= 260m
+		var gen_root: Node = r.get_node_or_null("GeneratedGeometry")
+		var mmi_count: int = 0
+		if gen_root != null:
+			for child in gen_root.get_children():
+				if child is MultiMeshInstance3D:
+					mmi_count += 1
+					var mmi: MultiMeshInstance3D = child as MultiMeshInstance3D
+					_assert_true(mmi.visibility_range_end >= 160.0 and mmi.visibility_range_end <= 240.0, "%s/%s visibility_range_end in [160,240] (got %.1f)" % [ids[i], mmi.name, mmi.visibility_range_end])
+					_assert_true(mmi.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED, "%s/%s enables visibility_range_fade_mode" % [ids[i], mmi.name])
+					var ca: AABB = mmi.custom_aabb
+					_assert_true(ca.size.z > 0.0 and ca.size.z <= 260.0, "%s/%s custom_aabb z-span in (0,260] (got %.1f)" % [ids[i], mmi.name, ca.size.z])
+					var mm: MultiMesh = mmi.multimesh
+					if mm != null and mm.instance_count > 0:
+						var z_min: float = INF
+						var z_max: float = -INF
+						for inst_i in range(mm.instance_count):
+							var oz: float = mm.get_instance_transform(inst_i).origin.z
+							z_min = minf(z_min, oz)
+							z_max = maxf(z_max, oz)
+						var span_z: float = z_max - z_min
+						_assert_true(span_z <= 260.0, "%s/%s instance origin z-span <= 260m (got %.1f)" % [ids[i], mmi.name, span_z])
+		_assert_true(mmi_count >= 2, "%s has chunked MultiMeshInstance3D nodes (got %d)" % [ids[i], mmi_count])
+
+		# Issue #61: Verify EchoVignette placement & road clearance (>= 3.4m from centerline)
+		var expected_echo_by_idx: Dictionary = {1: "echo_01", 2: "echo_02", 4: "echo_04", 5: "echo_05"}
+		if expected_echo_by_idx.has(i):
+			var want_id: String = String(expected_echo_by_idx[i])
+			var found_echo: EchoVignette = null
+			for ch in r.get_children():
+				if ch is EchoVignette and (ch as EchoVignette).echo_id == want_id:
+					found_echo = ch as EchoVignette
+					break
+			_assert_true(found_echo != null, "%s contains EchoVignette with echo_id=%s" % [ids[i], want_id])
+			if found_echo != null:
+				var near_e: Vector3 = r.get_road_path().curve.get_closest_point(found_echo.position)
+				var e_off: float = Vector2(found_echo.position.x - near_e.x, found_echo.position.z - near_e.z).length()
+				_assert_true(e_off >= 3.4, "%s %s clears 2.6m road edge (>=3.4m, got %.2fm)" % [ids[i], want_id, e_off])
+				if i == 1 or i == 2 or i == 4:
+					_assert_true(found_echo.play_wind_chime_sfx, "%s %s has bone wind-chime SFX enabled" % [ids[i], want_id])
+
 		var sb_col: StaticBody3D = r.get_node_or_null("GeneratedGeometry/ShoulderBoulders_Colliders") as StaticBody3D
 		_assert_true(sb_col != null, "Built ShoulderBoulders_Colliders: %s" % ids[i])
 		if sb_col != null:
@@ -135,6 +185,20 @@ func _test_all_seven_regions() -> void:
 						_assert_true(dc >= 4.5, "StandingStoneCircle pillar clears Region 3 road (got %.2fm)" % dc)
 		if i == 4:
 			_assert_true(r.get_node_or_null("GeneratedGeometry/CausewayGuardrails") is StaticBody3D, "Region 5 has CausewayGuardrails")
+		if i == 5:
+			var bridge: Node3D = r.get_node_or_null("GeneratedGeometry/FallenBridge") as Node3D
+			_assert_true(bridge != null, "Region 6 has FallenBridge landmark")
+			var br_col: StaticBody3D = r.get_node_or_null("GeneratedGeometry/FallenBridge/SolidCollider") as StaticBody3D
+			_assert_true(br_col != null and br_col.get_child_count() >= 2, "Region 6 FallenBridge has SolidCollider with >= 2 shapes")
+			if bridge != null and br_col != null:
+				var curve6: Curve3D = r.get_road_path().curve
+				for ch in br_col.get_children():
+					var cshape: CollisionShape3D = ch as CollisionShape3D
+					_assert_true(cshape.scale.is_equal_approx(Vector3.ONE), "FallenBridge collider has unit scale")
+					var world_c: Vector3 = bridge.position + bridge.transform.basis * cshape.position
+					var np6: Vector3 = curve6.get_closest_point(world_c)
+					var d6: float = Vector2(world_c.x - np6.x, world_c.z - np6.z).length()
+					_assert_true(d6 >= 3.4, "FallenBridge collider clears road (>=3.4m, got %.2fm)" % d6)
 		if i == 6:
 			_assert_true(r.get_node_or_null("GeneratedGeometry/ThresholdCottage/SolidCollider") is StaticBody3D, "Region 7 ThresholdCottage has SolidCollider")
 			_assert_true(r.get_node_or_null("GeneratedGeometry/EndBackTerrain") is MeshInstance3D, "Region 7 has EndBackTerrain")
@@ -153,6 +217,45 @@ func _test_all_seven_regions() -> void:
 			var h6: float = RegionBuilder._world_bank_height(0.0, -5600.0, lat, side, w_r6_end.y, w_r6_end.x)
 			var h7: float = RegionBuilder._world_bank_height(0.0, -5600.0, lat, side, w_r7_start.y, w_r7_start.x)
 			_assert_true(absf(h6 - h7) < 0.05, "Seamless R6->R7 bank elevation at lat=%.1f side=%.0f (diff=%.4f)" % [lat, side, absf(h6 - h7)])
+
+
+func _test_echoes_and_persistence() -> void:
+	var gs: Node = GameStateScript.new()
+	_assert_true(gs.load_static_data(), "GameState loads static data for echo tests")
+
+	var echo_scene: PackedScene = load("res://scenes/interactables/echo_vignette.tscn") as PackedScene
+	_assert_true(echo_scene != null, "echo_vignette.tscn loads")
+	for eid in ["echo_01", "echo_02", "echo_04", "echo_05"]:
+		var ev: EchoVignette = echo_scene.instantiate() as EchoVignette
+		ev.echo_id = eid
+		_assert_true(ev.trigger_echo(null, gs), "EchoVignette triggers %s" % eid)
+		_assert_true(gs.visited_echoes.has(eid), "GameState.visited_echoes records %s" % eid)
+		ev.free()
+
+	# Also confirm HamletBell still maps to echo_03 in data/waystone_lines.json
+	var e3: Dictionary = gs.get_echo_line("echo_03")
+	_assert_true(not String(e3.get("text", "")).is_empty(), "echo_03 line present for HamletBell")
+	gs.mark_echo_visited("echo_03")
+
+	# Verify save/load round-trip preserves all 5 visited echoes
+	var tmp_save: String = "user://test_echo_persistence.json"
+	_assert_true(gs.save_to_path(tmp_save) == OK, "Save echoes round-trip succeeded")
+	var gs2: Node = GameStateScript.new()
+	gs2.load_static_data()
+	_assert_true(gs2.load_from_path(tmp_save), "Load echoes round-trip succeeded")
+	for eid in ["echo_01", "echo_02", "echo_03", "echo_04", "echo_05"]:
+		_assert_true(gs2.visited_echoes.has(eid), "Loaded GameState preserves %s" % eid)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_save))
+	gs2.free()
+	gs.free()
+
+	# Verify quantized Shape3D bucket caching reuses shapes across similar scales
+	var cache: Dictionary = {}
+	var tpl_sp: SphereShape3D = SphereShape3D.new()
+	tpl_sp.radius = 0.72
+	var s1: Shape3D = RegionBuilder._make_scaled_shape(tpl_sp, 1.01, 1.0, 1.02, cache)
+	var s2: Shape3D = RegionBuilder._make_scaled_shape(tpl_sp, 1.04, 1.0, 1.03, cache)
+	_assert_true(s1 == s2, "Shape3D bucket cache reuses quantized SphereShape3D")
 
 
 func _test_world_streamer_stitching() -> void:

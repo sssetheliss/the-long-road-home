@@ -9,6 +9,11 @@ const ANCHOR_PULL_RATE: float = 0.014
 const FOG_BLEND_HALF_WIDTH_M: float = 95.0
 const TOTAL_ROAD_LENGTH_M: float = 7630.0
 const PASSIVE_DRIFT_CYCLES_PER_SEC: float = 1.0 / 2400.0
+const AGX_CONTRAST: float = 1.07
+const AGX_SATURATION: float = 1.06
+const VOLUMETRIC_FOG_REPROJECTION_AMOUNT: float = 0.9
+const SUN_SHADOW_MAX_DISTANCE: float = 160.0
+const STAR_SHADOW_MAX_DISTANCE: float = 140.0
 
 # Continuous monotonic journey timeline: (distance_m, total_cycles).
 # Walking forward carries the sky smoothly through starlight, pale dawn, bleak day, dusk, and deep night.
@@ -324,7 +329,27 @@ func bind_environment(world_env: WorldEnvironment, sun_light: DirectionalLight3D
 	_sun_light = sun_light
 	_star_light = star_light
 	if _world_env != null and _world_env.environment != null:
-		_world_env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+		var env: Environment = _world_env.environment
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.adjustment_enabled = true
+		env.adjustment_contrast = AGX_CONTRAST
+		env.adjustment_saturation = AGX_SATURATION
+		env.volumetric_fog_temporal_reprojection_enabled = true
+		env.volumetric_fog_temporal_reprojection_amount = VOLUMETRIC_FOG_REPROJECTION_AMOUNT
+	if _sun_light != null:
+		_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		_sun_light.directional_shadow_split_1 = 0.07
+		_sun_light.directional_shadow_split_2 = 0.18
+		_sun_light.directional_shadow_split_3 = 0.45
+		_sun_light.directional_shadow_blend_splits = true
+		_sun_light.directional_shadow_max_distance = SUN_SHADOW_MAX_DISTANCE
+	if _star_light != null:
+		_star_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		_star_light.directional_shadow_split_1 = 0.08
+		_star_light.directional_shadow_split_2 = 0.20
+		_star_light.directional_shadow_split_3 = 0.48
+		_star_light.directional_shadow_blend_splits = true
+		_star_light.directional_shadow_max_distance = STAR_SHADOW_MAX_DISTANCE
 	_fog_initialized = false
 	_apply_to_bound_environment(0.05)
 
@@ -389,8 +414,12 @@ func _apply_to_bound_environment(dt: float) -> void:
 	env.volumetric_fog_albedo = _smooth_fog_color
 	env.volumetric_fog_density = _smooth_vol_density
 	env.volumetric_fog_sky_affect = 0.0
+	env.volumetric_fog_temporal_reprojection_enabled = true
+	env.volumetric_fog_temporal_reprojection_amount = VOLUMETRIC_FOG_REPROJECTION_AMOUNT
 	env.adjustment_enabled = true
 	env.adjustment_brightness = clampf(gamma_brightness, 0.6, 1.8)
+	env.adjustment_contrast = AGX_CONTRAST
+	env.adjustment_saturation = AGX_SATURATION
 
 	if env.sky != null and env.sky.sky_material is ShaderMaterial:
 		var mat: ShaderMaterial = env.sky.sky_material

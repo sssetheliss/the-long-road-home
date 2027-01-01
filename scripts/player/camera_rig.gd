@@ -19,11 +19,14 @@ var yaw_rad: float = 0.0
 var pitch_deg: float = -10.0
 var stargaze_focus: float = 0.0
 var is_resting: bool = false
+var external_camera_override: bool = false
 
 var _stargaze_override_active: bool = false
 var _use_stargaze_override: bool = false
 var _vista_stack: Array[Dictionary] = []
 var _last_emitted_focus: float = -1.0
+var _invert_y_override: Variant = null
+var _reduce_motion_override: Variant = null
 
 var _spring_arm: SpringArm3D = null
 var _camera: Camera3D = null
@@ -39,11 +42,42 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if external_camera_override:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens: float = _get_mouse_sensitivity()
 		var motion: InputEventMouseMotion = event
-		yaw_rad -= motion.relative.x * 0.0032 * sens
-		pitch_deg = clampf(pitch_deg - motion.relative.y * 0.16 * sens, min_pitch_deg, max_pitch_deg)
+		apply_mouse_look(motion.relative)
+
+
+func apply_mouse_look(relative: Vector2) -> void:
+	var sens: float = _get_mouse_sensitivity()
+	var y_sign: float = -1.0 if is_invert_y_enabled() else 1.0
+	yaw_rad -= relative.x * 0.0032 * sens
+	pitch_deg = clampf(pitch_deg - relative.y * 0.16 * sens * y_sign, min_pitch_deg, max_pitch_deg)
+
+
+func apply_gamepad_look(rx: float, ry: float, dt: float) -> void:
+	var sens: float = _get_mouse_sensitivity()
+	var y_sign: float = -1.0 if is_invert_y_enabled() else 1.0
+	if absf(rx) > gamepad_deadzone:
+		yaw_rad -= rx * gamepad_look_speed * sens * dt
+	if absf(ry) > gamepad_deadzone:
+		pitch_deg = clampf(pitch_deg - ry * gamepad_look_speed * 55.0 * sens * dt * y_sign, min_pitch_deg, max_pitch_deg)
+
+
+func poll_joypad_look_vector(device_ids: Array = []) -> Vector2:
+	var ids: Array = device_ids
+	if ids.is_empty():
+		if not is_inside_tree():
+			return Vector2.ZERO
+		ids = Input.get_connected_joypads()
+	for dev_id in ids:
+		var id: int = int(dev_id)
+		var rx: float = Input.get_joy_axis(id, JOY_AXIS_RIGHT_X)
+		var ry: float = Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y)
+		if absf(rx) > gamepad_deadzone or absf(ry) > gamepad_deadzone:
+			return Vector2(rx, ry)
+	return Vector2.ZERO
 
 
 func _process(delta: float) -> void:
@@ -57,12 +91,41 @@ func _ensure_nodes() -> void:
 		_camera = _spring_arm.get_node_or_null("Camera3D") as Camera3D
 
 
-func _get_mouse_sensitivity() -> float:
+func _get_setting(key: String, default_value: Variant) -> Variant:
 	if is_inside_tree():
 		var gs: Node = get_node_or_null("/root/GameState")
 		if gs != null and gs.settings is Dictionary:
-			return float(gs.settings.get("mouse_sensitivity", 0.5))
-	return 0.5
+			return gs.settings.get(key, default_value)
+	return default_value
+
+
+func _get_mouse_sensitivity() -> float:
+	return float(_get_setting("mouse_sensitivity", 0.5))
+
+
+func set_invert_y_override(enabled: Variant) -> void:
+	_invert_y_override = enabled
+
+
+func is_invert_y_enabled() -> bool:
+	if _invert_y_override != null:
+		return bool(_invert_y_override)
+	return bool(_get_setting("invert_y", false))
+
+
+func set_reduce_motion_override(enabled: Variant) -> void:
+	_reduce_motion_override = enabled
+
+
+func is_reduce_motion_enabled() -> bool:
+	if _reduce_motion_override != null:
+		return bool(_reduce_motion_override)
+	return bool(_get_setting("reduce_motion", false))
+
+
+func get_camera() -> Camera3D:
+	_ensure_nodes()
+	return _camera
 
 
 func push_vista_zone(zone_id: String, target_distance: float, target_height: float, target_fov: float, pitch_bias_deg: float) -> void:
@@ -111,22 +174,21 @@ func is_stargaze_active() -> bool:
 func step_camera(delta: float) -> void:
 	_ensure_nodes()
 	var dt: float = clampf(delta, 0.0, 0.1)
-	if dt <= 0.0:
+	if dt <= 0.0 or external_camera_override:
 		return
 
-	# Right-stick gamepad look (only when inside scene tree)
+	# Right-stick gamepad look across all connected joypads
 	if is_inside_tree():
-		var rx: float = Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
-		var ry: float = Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
-		var sens: float = _get_mouse_sensitivity()
-		if absf(rx) > gamepad_deadzone:
-			yaw_rad -= rx * gamepad_look_speed * sens * dt
-		if absf(ry) > gamepad_deadzone:
-			pitch_deg = clampf(pitch_deg - ry * gamepad_look_speed * 55.0 * sens * dt, min_pitch_deg, max_pitch_deg)
+		var look_vec: Vector2 = poll_joypad_look_vector()
+		if look_vec != Vector2.ZERO:
+			apply_gamepad_look(look_vec.x, look_vec.y, dt)
+
+	var reduce_motion: bool = is_reduce_motion_enabled()
+	var effective_blend_speed: float = blend_speed * (0.68 if reduce_motion else 1.0)
 
 	# Smoothly blend stargaze focus
 	var target_focus: float = 1.0 if is_stargaze_active() else 0.0
-	var focus_blend: float = 1.0 - exp(-blend_speed * dt)
+	var focus_blend: float = 1.0 - exp(-effective_blend_speed * dt)
 	stargaze_focus = clampf(lerpf(stargaze_focus, target_focus, focus_blend), 0.0, 1.0)
 	if stargaze_focus < 0.001 and target_focus == 0.0:
 		stargaze_focus = 0.0
@@ -159,7 +221,8 @@ func _apply_transform_and_optics(alpha: float) -> void:
 
 	var stargaze_pitch: float = clampf(stargaze_pitch_deg + pitch_deg * 0.35, 22.0, 80.0)
 	var desired_pitch: float = lerpf(clampf(pitch_deg + pitch_bias, min_pitch_deg, max_pitch_deg), stargaze_pitch, stargaze_focus)
-	var desired_fov: float = target_fov + stargaze_fov_bonus * stargaze_focus
+	var fov_bonus: float = stargaze_fov_bonus * (0.5 if is_reduce_motion_enabled() else 1.0)
+	var desired_fov: float = target_fov + fov_bonus * stargaze_focus
 
 	# Base framing: cozy over-shoulder firelight view while resting, lifted clear of hood when stargazing
 	var idle_height: float = 1.38 if is_resting else target_height

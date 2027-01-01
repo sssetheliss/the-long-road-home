@@ -23,6 +23,7 @@ var debug_speed_multiplier: float = 1.0
 var _step_accum: float = 0.0
 var _stride_phase: float = 0.0
 var _base_visual_y: float = 0.0
+var _reduce_motion_override: Variant = null
 
 var _body_visual: Node3D = null
 var _camera_rig: CameraRig = null
@@ -61,6 +62,26 @@ func set_debug_speed_multiplier(mult: float) -> void:
 		debug_speed_multiplier = 1.0
 		return
 	debug_speed_multiplier = clampf(mult, 1.0, 12.0)
+
+
+func set_reduce_motion_override(enabled: Variant) -> void:
+	_reduce_motion_override = enabled
+
+
+func is_reduce_motion_enabled() -> bool:
+	if _reduce_motion_override != null:
+		return bool(_reduce_motion_override)
+	if is_inside_tree():
+		var gs: Node = get_node_or_null("/root/GameState")
+		if gs != null and gs.settings is Dictionary:
+			return bool(gs.settings.get("reduce_motion", false))
+	return false
+
+
+func compute_stride_bob(horiz_speed: float, resting: bool) -> float:
+	if resting or is_reduce_motion_enabled() or horiz_speed <= 0.15:
+		return 0.0
+	return absf(sin(_stride_phase)) * 0.032
 
 
 func compute_target_speed(is_brisk: bool, resting: bool) -> float:
@@ -125,7 +146,7 @@ func _physics_process(delta: float) -> void:
 
 		if not is_resting and horiz_speed > 0.15 and is_on_floor():
 			_stride_phase += dt * (4.6 + (horiz_speed / maxf(brisk_walk_speed, 0.1)) * 2.2)
-			var bob: float = absf(sin(_stride_phase)) * 0.032
+			var bob: float = compute_stride_bob(horiz_speed, is_resting)
 			_body_visual.position.y = lerpf(_body_visual.position.y, _base_visual_y + bob, 1.0 - exp(-10.0 * dt))
 		else:
 			var seated_offset: float = -0.34 if is_resting else 0.0

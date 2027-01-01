@@ -35,16 +35,18 @@ float water_height(vec2 xz) {
 	float t = TIME * u_wave_speed;
 	float h1 = vnoise(xz * 0.85 + vec2(t * 0.6, t * 0.25));
 	float h2 = vnoise(xz * 1.95 + vec2(-t * 0.45, t * 0.72));
-	float h = (h1 * 0.6 + h2 * 0.4) * u_wave_strength;
+	return (h1 * 0.6 + h2 * 0.4) * u_wave_strength;
+}
 
-	// Interactive concentric footstep ripple ring
+float ripple_height(vec2 world_xz) {
+	// Interactive concentric footstep ripple ring in unscaled world coordinates
 	if (u_ripple_time >= 0.0 && u_ripple_time < 4.5 && u_ripple_strength > 0.001) {
-		float dist = length(xz - u_ripple_origin.xz);
+		float dist = length(world_xz - u_ripple_origin.xz);
 		float radius = u_ripple_time * 1.85;
 		float ring_env = exp(-pow((dist - radius) * 2.4, 2.0)) * exp(-u_ripple_time * 0.95);
-		h += sin((dist - radius) * 14.0) * ring_env * u_ripple_strength * 0.09;
+		return sin((dist - radius) * 14.0) * ring_env * u_ripple_strength * 0.09;
 	}
-	return h;
+	return 0.0;
 }
 
 void vertex() {
@@ -54,9 +56,9 @@ void vertex() {
 void fragment() {
 	vec2 xz = v_world_pos.xz * (u_uv_scale * 0.2);
 	float eps = 0.08;
-	float h_c = water_height(xz);
-	float h_x = water_height(xz + vec2(eps, 0.0));
-	float h_z = water_height(xz + vec2(0.0, eps));
+	float h_c = water_height(xz) + ripple_height(v_world_pos.xz);
+	float h_x = water_height(xz + vec2(eps, 0.0)) + ripple_height(v_world_pos.xz + vec2(eps, 0.0));
+	float h_z = water_height(xz + vec2(0.0, eps)) + ripple_height(v_world_pos.xz + vec2(0.0, eps));
 	vec3 local_n = normalize(vec3((h_c - h_x) / eps, 1.0, (h_c - h_z) / eps));
 
 	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 4.0);

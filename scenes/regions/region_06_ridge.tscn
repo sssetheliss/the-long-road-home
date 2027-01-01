@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/region_root.gd" id="1_root"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/vista_zone.tscn" id="3_vista"]
 [ext_resource type="PackedScene" path="res://scenes/interactables/hearthstone.tscn" id="4_hearth"]
+[ext_resource type="PackedScene" path="res://scenes/interactables/echo_vignette.tscn" id="5_echo"]
 
 [sub_resource type="Curve3D" id="Curve3D_road"]
 bake_interval = 2.0
@@ -67,3 +68,10 @@ pitch_bias_deg = -4.0
 
 [node name="Hearthstone" parent="." instance=ExtResource("4_hearth")]
 position = Vector3(-32.798, 14.000, -567.979)
+
+[node name="EchoVignette_05" parent="." instance=ExtResource("5_echo")]
+transform = Transform3D(-0.2690, 0, 0.9631, 0, 1, 0, -0.9631, 0, -0.2690, -7.469, 14.520, -464.559)
+prompt_label = "Inspect Cairn"
+echo_id = "echo_05"
+variant = "feather"
+play_wind_chime_sfx = false

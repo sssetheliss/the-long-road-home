@@ -38,6 +38,7 @@ background_mode = 2
 sky = SubResource("Sky_starry")
 ambient_light_source = 3
 ambient_light_energy = 0.35
+tonemap_mode = 4
 ssao_enabled = true
 ssao_radius = 1.4
 ssao_intensity = 1.6
@@ -59,8 +60,12 @@ volumetric_fog_density = 0.012
 volumetric_fog_albedo = Color(0.24, 0.28, 0.32, 1)
 volumetric_fog_length = 140.0
 volumetric_fog_sky_affect = 0.0
+volumetric_fog_temporal_reprojection_enabled = true
+volumetric_fog_temporal_reprojection_amount = 0.9
 adjustment_enabled = true
 adjustment_brightness = 1.0
+adjustment_contrast = 1.07
+adjustment_saturation = 1.06
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -74,6 +79,12 @@ light_color = Color(0.76, 0.8, 0.86, 1)
 light_energy = 0.45
 shadow_enabled = true
 shadow_blur = 2.4
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.07
+directional_shadow_split_2 = 0.18
+directional_shadow_split_3 = 0.45
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 160.0
 
 [node name="StarLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.939693, 0.331823, 0.082699, 0, 0.241922, -0.970296, -0.34202, 0.91178, 0.227332, 0, 25, 0)
@@ -82,6 +93,12 @@ light_energy = 0.0
 shadow_enabled = true
 shadow_opacity = 0.35
 shadow_blur = 3.0
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.08
+directional_shadow_split_2 = 0.2
+directional_shadow_split_3 = 0.48
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 140.0
 
 [node name="WorldRoot" type="Node3D" parent="."]
 script = ExtResource("10_streamer")

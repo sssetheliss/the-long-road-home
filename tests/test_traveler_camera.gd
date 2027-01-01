@@ -9,6 +9,7 @@ func _init() -> void:
 	_test_traveler_scene_and_speeds()
 	_test_vista_zone_stack()
 	_test_look_to_the_stars()
+	_test_accessibility_look_and_motion()
 	_test_main_scene_has_traveler()
 
 	if _failures > 0:
@@ -144,6 +145,72 @@ func _test_look_to_the_stars() -> void:
 		rig.step_camera(0.05)
 	var cam_y_resting: float = rig.position.y - arm.spring_length * sin(rig.rotation.x)
 	_assert_true(cam_y_resting >= 0.60, "Resting +75 deg camera stays above ground (y=%.2f)" % cam_y_resting)
+
+	traveler.free()
+
+
+func _test_accessibility_look_and_motion() -> void:
+	var tr_packed: PackedScene = load("res://scenes/player/traveler.tscn") as PackedScene
+	var traveler: TravelerController = tr_packed.instantiate() as TravelerController
+	var rig: CameraRig = traveler.get_node("CameraPivot") as CameraRig
+	var arm: SpringArm3D = rig.get_node("SpringArm3D") as SpringArm3D
+	var cam: Camera3D = arm.get_node("Camera3D") as Camera3D
+
+	# Invert Y for mouse look
+	rig.pitch_deg = 0.0
+	rig.set_invert_y_override(false)
+	rig.apply_mouse_look(Vector2(0.0, 20.0))
+	var normal_mouse_pitch: float = rig.pitch_deg
+	rig.pitch_deg = 0.0
+	rig.set_invert_y_override(true)
+	rig.apply_mouse_look(Vector2(0.0, 20.0))
+	var inverted_mouse_pitch: float = rig.pitch_deg
+	_assert_true(normal_mouse_pitch < 0.0, "Mouse down looks down when invert_y is false")
+	_assert_true(inverted_mouse_pitch > 0.0, "Mouse down looks up when invert_y is true")
+	_assert_near(inverted_mouse_pitch, -normal_mouse_pitch, 0.001, "invert_y mirrors mouse vertical look")
+
+	# Invert Y for gamepad look
+	rig.pitch_deg = 0.0
+	rig.set_invert_y_override(false)
+	rig.apply_gamepad_look(0.0, 0.8, 0.1)
+	var normal_pad_pitch: float = rig.pitch_deg
+	rig.pitch_deg = 0.0
+	rig.set_invert_y_override(true)
+	rig.apply_gamepad_look(0.0, 0.8, 0.1)
+	var inverted_pad_pitch: float = rig.pitch_deg
+	_assert_true(normal_pad_pitch < 0.0, "Stick down looks down when invert_y is false")
+	_assert_true(inverted_pad_pitch > 0.0, "Stick down looks up when invert_y is true")
+	_assert_near(inverted_pad_pitch, -normal_pad_pitch, 0.001, "invert_y mirrors gamepad vertical look")
+
+	# Multi-device joypad polling helper handles non-zero device IDs cleanly
+	var look_vec: Vector2 = rig.poll_joypad_look_vector([0, 1, 2])
+	_assert_true(look_vec.length() <= 2.0, "poll_joypad_look_vector returns bounded Vector2 across devices")
+	var rig_src: String = FileAccess.get_file_as_string("res://scripts/player/camera_rig.gd")
+	_assert_true(rig_src.contains("Input.get_connected_joypads()"), "CameraRig polls Input.get_connected_joypads()")
+	_assert_true(not rig_src.contains("Input.get_joy_axis(0,"), "CameraRig no longer hardcodes device 0")
+
+	# Reduce Motion disables stride bob on TravelerController
+	traveler._stride_phase = PI * 0.5
+	traveler.set_reduce_motion_override(false)
+	_assert_true(traveler.compute_stride_bob(2.4, false) > 0.02, "Normal mode applies walking stride bob")
+	traveler.set_reduce_motion_override(true)
+	_assert_near(traveler.compute_stride_bob(2.4, false), 0.0, 0.0001, "Reduce Motion disables walking stride bob")
+
+	# Reduce Motion softens stargaze FOV zoom on CameraRig
+	rig.set_reduce_motion_override(true)
+	rig.set_stargaze_override(true)
+	for _i in range(80):
+		rig.step_camera(0.05)
+	_assert_near(cam.fov, rig.base_fov + rig.stargaze_fov_bonus * 0.5, 0.5, "Reduce Motion softens stargaze FOV zoom")
+
+	# External camera override pauses CameraRig updates (for Title diorama & Ending glide)
+	rig.external_camera_override = true
+	var frozen_fov: float = cam.fov
+	rig.set_stargaze_override(false)
+	for _i in range(20):
+		rig.step_camera(0.05)
+	_assert_near(cam.fov, frozen_fov, 0.001, "external_camera_override holds camera FOV steady")
+	rig.external_camera_override = false
 
 	traveler.free()
 

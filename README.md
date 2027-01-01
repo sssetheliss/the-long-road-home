@@ -27,6 +27,7 @@ godot --headless --path . --script res://tests/test_save_load.gd
 ```
 
 ## License & Attribution
-- Original code & scripts: [MIT License](LICENSE)
+- Original code & scripts: Copyright (c) 2027 `sssetheliss` — [MIT License](LICENSE)
 - Third-party textures, models, and audio: 100% CC0 or original — see [CREDITS.md](CREDITS.md)
-- AI tooling disclosure: see [AI_DISCLOSURE.md](AI_DISCLOSURE.md)
+- AI tooling disclosure (ideation, code, art, audio, cover/banner, trailer production): see [AI_DISCLOSURE.md](AI_DISCLOSURE.md)
+- Jam release checklist (Windows `x86_64` `.zip` ≤ 512 MiB, `≤ 60 s` trailer with `≥ 30 s` unedited gameplay, `joinaigamejam.com` submission rules): see [docs/itch_io_page.md](docs/itch_io_page.md)

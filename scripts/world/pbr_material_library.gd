@@ -7,12 +7,19 @@ const PUDDLE_SHADER_PATH: String = "res://shaders/road_puddle.gdshader"
 
 const TEX_BASE: String = "res://assets_cc0/textures/"
 
+const RIPPLE_MAX_TIME: float = 4.5
+const RIPPLE_IDLE_TIME: float = 99.0
+
 static var use_stylized_fallback: bool = false
 static var _road_cache: Dictionary = {}
 static var _surface_cache: Dictionary = {}
 static var _water_mat: ShaderMaterial = null
 static var _puddle_mat: ShaderMaterial = null
 static var _last_fallback_state: bool = false
+static var _puddle_ripple_time: float = RIPPLE_IDLE_TIME
+static var _water_ripple_time: float = RIPPLE_IDLE_TIME
+static var _puddle_ripple_origin: Vector3 = Vector3.ZERO
+static var _water_ripple_origin: Vector3 = Vector3.ZERO
 
 
 static func _ensure_cache_mode() -> void:
@@ -204,6 +211,36 @@ static func get_puddle_material() -> ShaderMaterial:
 		_puddle_mat = ShaderMaterial.new()
 		_puddle_mat.shader = load(PUDDLE_SHADER_PATH) as Shader
 	return _puddle_mat
+
+
+static func trigger_water_ripple(world_pos: Vector3, surface_type: String = "puddle") -> void:
+	var st: String = surface_type.to_lower()
+	if st == "puddle" or st == "both":
+		_puddle_ripple_origin = world_pos
+		_puddle_ripple_time = 0.0
+		var pmat: ShaderMaterial = get_puddle_material()
+		pmat.set_shader_parameter("u_ripple_origin", world_pos)
+		pmat.set_shader_parameter("u_ripple_time", 0.0)
+	if st == "causeway" or st == "water" or st == "mirror_water" or st == "lake" or st == "both":
+		_water_ripple_origin = world_pos
+		_water_ripple_time = 0.0
+		var wmat: ShaderMaterial = get_water_material()
+		wmat.set_shader_parameter("u_ripple_origin", world_pos)
+		wmat.set_shader_parameter("u_ripple_time", 0.0)
+
+
+static func step_water_ripples(delta: float) -> void:
+	var dt: float = maxf(delta, 0.0)
+	if dt <= 0.0:
+		return
+	if _puddle_ripple_time < RIPPLE_MAX_TIME:
+		_puddle_ripple_time = minf(_puddle_ripple_time + dt, RIPPLE_MAX_TIME)
+		if _puddle_mat != null:
+			_puddle_mat.set_shader_parameter("u_ripple_time", _puddle_ripple_time)
+	if _water_ripple_time < RIPPLE_MAX_TIME:
+		_water_ripple_time = minf(_water_ripple_time + dt, RIPPLE_MAX_TIME)
+		if _water_mat != null:
+			_water_mat.set_shader_parameter("u_ripple_time", _water_ripple_time)
 
 
 static func apply_wool_pbr_to_traveler(traveler: Node) -> void:

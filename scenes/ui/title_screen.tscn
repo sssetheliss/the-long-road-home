@@ -21,7 +21,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.025, 0.032, 0.048, 0.62)
+color = Color(0.02, 0.028, 0.045, 0.24)
 
 [node name="Center" type="CenterContainer" parent="Root"]
 layout_mode = 1
@@ -37,14 +37,16 @@ theme_override_constants/separation = 16
 
 [node name="TitleLabel" type="Label" parent="Root/Center/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.90, 0.92, 0.96, 1)
+theme_override_colors/font_color = Color(0.94, 0.95, 0.98, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.72)
 theme_override_font_sizes/font_size = 54
 text = "THE LONG ROAD HOME"
 horizontal_alignment = 1
 
 [node name="SubtitleLabel" type="Label" parent="Root/Center/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.74, 0.84, 0.85)
+theme_override_colors/font_color = Color(0.76, 0.81, 0.90, 0.92)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
 theme_override_font_sizes/font_size = 20
 text = "One path. Quiet stars."
 horizontal_alignment = 1
@@ -70,3 +72,31 @@ custom_minimum_size = Vector2(260, 46)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "Quit"
+
+[node name="OverwriteConfirm" type="VBoxContainer" parent="Root/Center/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ConfirmLabel" type="Label" parent="Root/Center/VBox/OverwriteConfirm"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.90, 0.78, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.78)
+theme_override_font_sizes/font_size = 18
+text = "Start anew? Saved progress will be lost."
+horizontal_alignment = 1
+
+[node name="ConfirmButtons" type="HBoxContainer" parent="Root/Center/VBox/OverwriteConfirm"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ConfirmButton" type="Button" parent="Root/Center/VBox/OverwriteConfirm/ConfirmButtons"]
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "Confirm"
+
+[node name="CancelButton" type="Button" parent="Root/Center/VBox/OverwriteConfirm/ConfirmButtons"]
+custom_minimum_size = Vector2(140, 42)
+layout_mode = 2
+text = "Cancel"

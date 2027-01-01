@@ -34,23 +34,23 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(500, 0)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Root/Center/Panel"]
 layout_mode = 2
 theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 24
+theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_bottom = 20
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="Header" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 26
 text = "Paused"
 horizontal_alignment = 1
 
@@ -72,7 +72,7 @@ text = "Music Volume"
 layout_mode = 2
 max_value = 1.0
 step = 0.01
-value = 0.75
+value = 0.78
 
 [node name="AmbienceLabel" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -82,11 +82,21 @@ text = "Ambience Volume"
 layout_mode = 2
 max_value = 1.0
 step = 0.01
+value = 0.55
+
+[node name="SfxLabel" type="Label" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+text = "SFX Volume"
+
+[node name="SfxSlider" type="HSlider" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+max_value = 1.0
+step = 0.01
 value = 0.85
 
 [node name="SensitivityLabel" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
-text = "Mouse Sensitivity"
+text = "Look Sensitivity"
 
 [node name="SensitivitySlider" type="HSlider" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -111,21 +121,156 @@ layout_mode = 2
 button_pressed = true
 text = "Poetic Subtitles"
 
+[node name="InvertYCheck" type="CheckButton" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+button_pressed = false
+text = "Invert Look Y"
+
+[node name="ReduceMotionCheck" type="CheckButton" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+button_pressed = false
+text = "Reduce Camera Motion"
+
 [node name="Buttons" type="VBoxContainer" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="ResumeButton" type="Button" parent="Root/Center/Panel/Margin/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Resume"
 
+[node name="ControlsButton" type="Button" parent="Root/Center/Panel/Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Controls"
+
 [node name="TitleButton" type="Button" parent="Root/Center/Panel/Margin/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Return to Title"
 
 [node name="QuitButton" type="Button" parent="Root/Center/Panel/Margin/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Quit"
+
+[node name="ControlsPanel" type="PanelContainer" parent="Root/Center"]
+visible = false
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Root/Center/ControlsPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/ControlsPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ControlsHeader" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "Controls"
+horizontal_alignment = 1
+
+[node name="ControlsGrid" type="GridContainer" parent="Root/Center/ControlsPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 8
+columns = 3
+
+[node name="ActionHdr" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+text = "Action"
+
+[node name="KbmHdr" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+text = "Keyboard / Mouse"
+
+[node name="PadHdr" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+text = "Controller"
+
+[node name="MoveAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Move"
+
+[node name="MoveKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "WASD / Arrows"
+
+[node name="MovePad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Left Stick"
+
+[node name="LookAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Look"
+
+[node name="LookKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Mouse"
+
+[node name="LookPad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Right Stick"
+
+[node name="BriskAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Brisk Walk"
+
+[node name="BriskKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Shift"
+
+[node name="BriskPad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "R2"
+
+[node name="StarAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Stargaze"
+
+[node name="StarKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Tab / Right Click"
+
+[node name="StarPad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "L2"
+
+[node name="InteractAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Interact / Rest"
+
+[node name="InteractKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "E / Space"
+
+[node name="InteractPad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "A"
+
+[node name="PauseAct" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Pause / Resume"
+
+[node name="PauseKbm" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Esc"
+
+[node name="PausePad" type="Label" parent="Root/Center/ControlsPanel/Margin/VBox/ControlsGrid"]
+layout_mode = 2
+text = "Start"
+
+[node name="CloseControlsButton" type="Button" parent="Root/Center/ControlsPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Back"

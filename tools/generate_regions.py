@@ -34,6 +34,7 @@ BIOME_CONFIG = {
         "hearth": None,
         "bell": False,
         "ending": False,
+        "echo": None,
     },
     "region_02_pines": {
         "biome": "pines",
@@ -48,6 +49,14 @@ BIOME_CONFIG = {
         "hearth": 0.42,
         "bell": False,
         "ending": False,
+        "echo": {
+            "id": "echo_01",
+            "frac": 0.22,
+            "side_offset": 4.2,
+            "variant": "cloak",
+            "wind_chime": True,
+            "prompt": "Inspect Cloak",
+        },
     },
     "region_03_stones": {
         "biome": "stones",
@@ -62,6 +71,14 @@ BIOME_CONFIG = {
         "hearth": None,
         "bell": False,
         "ending": False,
+        "echo": {
+            "id": "echo_02",
+            "frac": 0.30,
+            "side_offset": -4.4,
+            "variant": "inscription",
+            "wind_chime": True,
+            "prompt": "Read Stones",
+        },
     },
     "region_04_hamlet": {
         "biome": "hamlet",
@@ -76,6 +93,7 @@ BIOME_CONFIG = {
         "hearth": 0.35,
         "bell": True,
         "ending": False,
+        "echo": None,
     },
     "region_05_causeway": {
         "biome": "causeway",
@@ -90,6 +108,14 @@ BIOME_CONFIG = {
         "hearth": None,
         "bell": False,
         "ending": False,
+        "echo": {
+            "id": "echo_04",
+            "frac": 0.22,
+            "side_offset": -4.1,
+            "variant": "lantern",
+            "wind_chime": True,
+            "prompt": "Inspect Lantern",
+        },
     },
     "region_06_ridge": {
         "biome": "ridge",
@@ -104,6 +130,14 @@ BIOME_CONFIG = {
         "hearth": 0.50,
         "bell": False,
         "ending": False,
+        "echo": {
+            "id": "echo_05",
+            "frac": 0.41,
+            "side_offset": -4.4,
+            "variant": "feather",
+            "wind_chime": False,
+            "prompt": "Inspect Cairn",
+        },
     },
     "region_07_threshold": {
         "biome": "threshold",
@@ -118,6 +152,7 @@ BIOME_CONFIG = {
         "hearth": None,
         "bell": False,
         "ending": True,
+        "echo": None,
     },
 }
 
@@ -172,6 +207,35 @@ def fmt_vec(v: tuple[float, float, float]) -> str:
     return f"Vector3({v[0]:.3f}, {v[1]:.3f}, {v[2]:.3f})"
 
 
+def sample_right_xz(pts: list[tuple[float, float, float]], frac: float) -> tuple[float, float]:
+    p0 = sample_point(pts, max(0.0, frac - 0.01))
+    p1 = sample_point(pts, min(1.0, frac + 0.01))
+    tx = p1[0] - p0[0]
+    tz = p1[2] - p0[2]
+    ln = math.hypot(tx, tz)
+    if ln < 1e-6:
+        return (1.0, 0.0)
+    tx /= ln
+    tz /= ln
+    # tangent x UP (0,1,0) = (-tz, 0, tx)
+    return (-tz, tx)
+
+
+def min_dist_to_polyline_xz(pts: list[tuple[float, float, float]], x: float, z: float) -> float:
+    best = 1e9
+    for i in range(1, len(pts)):
+        ax, az = pts[i - 1][0], pts[i - 1][2]
+        bx, bz = pts[i][0], pts[i][2]
+        vx, vz = bx - ax, bz - az
+        denom = vx * vx + vz * vz
+        t = 0.0 if denom < 1e-9 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / denom))
+        cx, cz = ax + vx * t, az + vz * t
+        d = math.hypot(x - cx, z - cz)
+        if d < best:
+            best = d
+    return best
+
+
 def write_region_scene(r: dict) -> None:
     rid = r["id"]
     idx = int(r["index"])
@@ -192,7 +256,7 @@ def write_region_scene(r: dict) -> None:
         '[ext_resource type="PackedScene" path="res://scenes/interactables/waystone_cairn.tscn" id="2_cairn"]',
     ]
     next_id = 3
-    vista_id = hearth_id = bell_id = end_id = ""
+    vista_id = hearth_id = bell_id = end_id = echo_res_id = ""
     if cfg["vista"] is not None:
         vista_id = f"{next_id}_vista"
         ext_resources.append(f'[ext_resource type="PackedScene" path="res://scenes/interactables/vista_zone.tscn" id="{vista_id}"]')
@@ -208,6 +272,10 @@ def write_region_scene(r: dict) -> None:
     if cfg["ending"]:
         end_id = f"{next_id}_end"
         ext_resources.append(f'[ext_resource type="PackedScene" path="res://scenes/interactables/ending_threshold.tscn" id="{end_id}"]')
+        next_id += 1
+    if cfg["echo"] is not None:
+        echo_res_id = f"{next_id}_echo"
+        ext_resources.append(f'[ext_resource type="PackedScene" path="res://scenes/interactables/echo_vignette.tscn" id="{echo_res_id}"]')
         next_id += 1
 
     lines: list[str] = []
@@ -296,6 +364,34 @@ def write_region_scene(r: dict) -> None:
         ep = (exit_p[0], exit_p[1], exit_p[2] - 1.5)
         lines.append(f'[node name="EndingThreshold" parent="." instance=ExtResource("{end_id}")]')
         lines.append(f"position = {fmt_vec(ep)}")
+        lines.append("")
+
+    if cfg["echo"] is not None:
+        ec = cfg["echo"]
+        ep_c = sample_point(pts, float(ec["frac"]))
+        rx, rz = sample_right_xz(pts, float(ec["frac"]))
+        off = float(ec["side_offset"])
+        ex, ey, ez = ep_c[0] + rx * off, ep_c[1], ep_c[2] + rz * off
+        # Guarantee >= 3.8 m horizontal clearance even around tight bends
+        clearance = min_dist_to_polyline_xz(pts, ex, ez)
+        if clearance < 3.8:
+            sign = 1.0 if off >= 0.0 else -1.0
+            boost = (4.0 - clearance) * sign
+            ex += rx * boost
+            ez += rz * boost
+        # Face inward toward the road
+        inward_x = -rx * (1.0 if off >= 0.0 else -1.0)
+        inward_z = -rz * (1.0 if off >= 0.0 else -1.0)
+        yaw = math.atan2(inward_x, inward_z)
+        c_y = math.cos(yaw)
+        s_y = math.sin(yaw)
+        node_label = f'EchoVignette_{ec["id"].split("_")[1]}'
+        lines.append(f'[node name="{node_label}" parent="." instance=ExtResource("{echo_res_id}")]')
+        lines.append(f"transform = Transform3D({c_y:.4f}, 0, {s_y:.4f}, 0, 1, 0, {-s_y:.4f}, 0, {c_y:.4f}, {ex:.3f}, {ey:.3f}, {ez:.3f})")
+        lines.append(f'prompt_label = "{ec["prompt"]}"')
+        lines.append(f'echo_id = "{ec["id"]}"')
+        lines.append(f'variant = "{ec["variant"]}"')
+        lines.append(f'play_wind_chime_sfx = {"true" if ec["wind_chime"] else "false"}')
         lines.append("")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
