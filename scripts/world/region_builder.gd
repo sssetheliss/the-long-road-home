@@ -399,6 +399,26 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region, 6.0, trunk_col, Vector3(0, 2.0, 0), false)
 
 
+static func _make_scaled_shape(template: Shape3D, sx: float, sy: float, sz: float) -> Shape3D:
+	# Always keep CollisionShape3D transform orthonormal (unit scale) so Godot 4 physics
+	# never generates invalid penetration normals from non-uniformly scaled spheres/cylinders.
+	if template is SphereShape3D:
+		var sp: SphereShape3D = SphereShape3D.new()
+		sp.radius = (template as SphereShape3D).radius * clampf(minf(sx, sz), 0.65, 1.8)
+		return sp
+	if template is CylinderShape3D:
+		var cy: CylinderShape3D = CylinderShape3D.new()
+		cy.radius = (template as CylinderShape3D).radius * clampf(minf(sx, sz), 0.65, 1.8)
+		cy.height = (template as CylinderShape3D).height * clampf(sy, 0.7, 2.0)
+		return cy
+	if template is BoxShape3D:
+		var bx: BoxShape3D = BoxShape3D.new()
+		var base_sz: Vector3 = (template as BoxShape3D).size
+		bx.size = Vector3(base_sz.x * sx, base_sz.y * sy, base_sz.z * sz)
+		return bx
+	return template
+
+
 static func _scatter_multimesh(
 	root: Node3D,
 	node_name: String,
@@ -473,12 +493,10 @@ static func _scatter_multimesh(
 
 		if col_body != null:
 			var cs: CollisionShape3D = CollisionShape3D.new()
-			cs.shape = collider_shape
-			if scale_collider:
-				cs.transform = Transform3D(basis, Vector3(p.x, ground_y, p.z) + basis * collider_local_offset)
-			else:
-				var rot_b: Basis = Basis().rotated(Vector3.UP, yaw)
-				cs.transform = Transform3D(rot_b, Vector3(p.x, ground_y, p.z) + rot_b * collider_local_offset)
+			cs.shape = _make_scaled_shape(collider_shape, sx, sy, sz) if scale_collider else collider_shape
+			var rot_b: Basis = Basis().rotated(Vector3.UP, yaw)
+			var y_off: float = collider_local_offset.y * (sy if scale_collider else 1.0)
+			cs.transform = Transform3D(rot_b, Vector3(p.x, ground_y + y_off, p.z))
 			col_body.add_child(cs)
 
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
@@ -562,10 +580,9 @@ static func _add_stone_circle(root: Node3D, curve: Curve3D, dist: float, mat: Ma
 		circle.add_child(s)
 
 		var cs: CollisionShape3D = CollisionShape3D.new()
-		cs.shape = pillar_col
+		cs.shape = _make_scaled_shape(pillar_col, 1.25, sy, 1.25)
 		cs.position = local_p + Vector3(0.0, 1.5 * sy, 0.0)
 		cs.rotation.y = -a
-		cs.scale = Vector3(1.25, sy, 1.25)
 		col_body.add_child(cs)
 	circle.add_child(col_body)
 	root.add_child(circle)

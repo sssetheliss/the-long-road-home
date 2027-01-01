@@ -3,8 +3,9 @@ extends InteractableBase
 
 signal cairn_awakened(cairn_id: String, constellation_id: int, poetic_text: String)
 
+const DORMANT_LIGHT_ENERGY: float = 0.28
 const AWAKENED_EMISSION_ENERGY: float = 1.45
-const AWAKENED_LIGHT_ENERGY: float = 0.42
+const AWAKENED_LIGHT_ENERGY: float = 0.68
 const AWAKENED_EMISSION_COLOR: Color = Color(0.78, 0.88, 1.0)
 
 @export var cairn_id: String = "cairn_01"
@@ -12,8 +13,10 @@ const AWAKENED_EMISSION_COLOR: Color = Color(0.78, 0.88, 1.0)
 @export var stargaze_auto_seconds: float = 1.2
 
 var _stargaze_accum: float = 0.0
+var _pulse_t: float = 0.0
 var _rune_mesh: MeshInstance3D = null
 var _awaken_light: OmniLight3D = null
+var _fireflies: GPUParticles3D = null
 var _unique_mat: StandardMaterial3D = null
 
 
@@ -27,6 +30,7 @@ func _ready() -> void:
 	super._ready()
 	_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
 	_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
+	_fireflies = get_node_or_null("StarlightFireflies") as GPUParticles3D
 	_ensure_unique_material()
 
 	var already_unlocked: bool = false
@@ -40,6 +44,13 @@ func _ready() -> void:
 		_apply_awakened_visuals(false)
 	else:
 		_apply_dormant_visuals()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	_pulse_t += clampf(delta, 0.0, 0.1)
+	if not has_been_used and _awaken_light != null:
+		_awaken_light.light_energy = DORMANT_LIGHT_ENERGY * (0.85 + 0.15 * sin(_pulse_t * 1.9))
 
 
 func _ensure_unique_material() -> StandardMaterial3D:
@@ -68,13 +79,23 @@ func _apply_dormant_visuals() -> void:
 	if _awaken_light == null:
 		_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
 	if _awaken_light != null:
-		_awaken_light.light_energy = 0.0
+		_awaken_light.light_energy = DORMANT_LIGHT_ENERGY
+	if _fireflies == null:
+		_fireflies = get_node_or_null("StarlightFireflies") as GPUParticles3D
+	if _fireflies != null:
+		_fireflies.speed_scale = 1.0
+		_fireflies.amount_ratio = 1.0
 
 
 func _apply_awakened_visuals(animate: bool) -> void:
 	var mat: StandardMaterial3D = _ensure_unique_material()
 	if _awaken_light == null:
 		_awaken_light = get_node_or_null("AwakenLight") as OmniLight3D
+	if _fireflies == null:
+		_fireflies = get_node_or_null("StarlightFireflies") as GPUParticles3D
+	if _fireflies != null:
+		_fireflies.speed_scale = 0.55
+		_fireflies.amount_ratio = 0.5
 
 	if mat != null:
 		mat.emission_enabled = true

@@ -117,6 +117,9 @@ func _test_interactables() -> void:
 	cairn_a.awaken(null, gs)
 	_assert_true(mat_a.emission_energy_multiplier > 1.0, "Awakened cairn A glows on carved runes")
 	_assert_true(mat_b.emission_energy_multiplier < 0.001, "Unawakened cairn B stays dormant (zero glow leak)")
+	_assert_true(cairn_b.get_node_or_null("StarlightFireflies") is GPUParticles3D, "WaystoneCairn has StarlightFireflies")
+	var b_light: OmniLight3D = cairn_b.get_node_or_null("AwakenLight") as OmniLight3D
+	_assert_true(b_light != null and b_light.light_energy > 0.15, "Dormant WaystoneCairn has subtle beacon light")
 	cairn_a.free()
 	cairn_b.free()
 

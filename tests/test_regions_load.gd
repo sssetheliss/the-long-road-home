@@ -97,7 +97,15 @@ func _test_all_seven_regions() -> void:
 		r.ensure_geometry_built()
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadMesh") is MeshInstance3D, "Built RoadMesh: %s" % ids[i])
 		_assert_true(r.get_node_or_null("GeneratedGeometry/RoadCollider") is StaticBody3D, "Built RoadCollider: %s" % ids[i])
-		_assert_true(r.get_node_or_null("GeneratedGeometry/ShoulderBoulders_Colliders") is StaticBody3D, "Built ShoulderBoulders_Colliders: %s" % ids[i])
+		var sb_col: StaticBody3D = r.get_node_or_null("GeneratedGeometry/ShoulderBoulders_Colliders") as StaticBody3D
+		_assert_true(sb_col != null, "Built ShoulderBoulders_Colliders: %s" % ids[i])
+		if sb_col != null:
+			for ch in sb_col.get_children():
+				_assert_true((ch as CollisionShape3D).scale.is_equal_approx(Vector3.ONE), "ShoulderBoulder collider has unit scale: %s" % ids[i])
+		var ho_col: StaticBody3D = r.get_node_or_null("GeneratedGeometry/HillsideRockOutcrops_Colliders") as StaticBody3D
+		if ho_col != null:
+			for ch in ho_col.get_children():
+				_assert_true((ch as CollisionShape3D).scale.is_equal_approx(Vector3.ONE), "HillsideRockOutcrop collider has unit scale: %s" % ids[i])
 		if i == 1:
 			var p_sensor: Area3D = r.get_node_or_null("GeneratedGeometry/Puddle_0/PuddleSurfaceSensor") as Area3D
 			_assert_true(p_sensor != null and p_sensor.collision_layer == 4, "Region 2 puddle uses non-blocking Area3D sensor on layer 4")

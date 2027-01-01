@@ -32,6 +32,8 @@ var _cloak_mesh: MeshInstance3D = null
 
 
 func _ready() -> void:
+	max_slides = 6
+	wall_min_slide_angle = 0.15
 	_ensure_nodes()
 	if _body_visual != null:
 		_base_visual_y = _body_visual.position.y
