@@ -76,24 +76,51 @@ float compute_night_factor(float t) {
 	return 0.0;
 }
 
-vec3 star_layer(vec3 dir, float scale, float density_threshold, float brightness, float twinkle_speed) {
-	vec3 p = dir * scale;
-	vec3 cell = floor(p);
-	vec3 rnd = hash33(cell);
-	if (rnd.x < density_threshold) {
-		return vec3(0.0);
+// Project direction onto dominant cubemap face so 2D neighbor lookup never clips triangles/squares
+vec3 to_cube_face_uv(vec3 dir) {
+	vec3 a = abs(dir);
+	if (a.x >= a.y && a.x >= a.z) {
+		float face = dir.x > 0.0 ? 0.0 : 1.0;
+		return vec3(dir.yz / a.x, face);
 	}
-	vec3 offset = (rnd - 0.5) * 0.65;
-	vec3 star_pos = normalize(cell + 0.5 + offset);
-	float ang = length(dir - star_pos) * scale;
-	float size = mix(0.075, 0.17, fract(rnd.y * 17.3));
-	float core = smoothstep(size, 0.0, ang);
-	float halo = smoothstep(size * 3.0, 0.0, ang) * 0.38;
-	float twinkle = 0.80 + 0.20 * sin(TIME * twinkle_speed + rnd.z * 43.17);
-	float temp = fract(rnd.z * 11.7);
-	vec3 tint = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.94, 0.84), temp);
-	float mag = pow(fract(rnd.y * 31.1), 1.8);
-	return tint * (core + halo) * (0.65 + 1.55 * mag) * twinkle * brightness;
+	if (a.y >= a.x && a.y >= a.z) {
+		float face = dir.y > 0.0 ? 2.0 : 3.0;
+		return vec3(dir.xz / a.y, face);
+	}
+	float face = dir.z > 0.0 ? 4.0 : 5.0;
+	return vec3(dir.xy / a.z, face);
+}
+
+// Crisp round pinpoint stars using 3x3 neighbor cell lookup (zero cell-boundary clipping!)
+vec3 star_layer(vec3 dir, float scale, float density_threshold, float brightness, float twinkle_speed, float seed_offset) {
+	vec3 fuv = to_cube_face_uv(dir);
+	vec2 p = fuv.xy * scale;
+	vec2 base_cell = floor(p);
+	vec2 frac_p = p - base_cell;
+	float face = fuv.z + seed_offset;
+
+	vec3 acc = vec3(0.0);
+	for (int oy = -1; oy <= 1; oy++) {
+		for (int ox = -1; ox <= 1; ox++) {
+			vec2 nb = vec2(float(ox), float(oy));
+			vec2 cell_id = base_cell + nb;
+			vec3 rnd = hash33(vec3(cell_id, face * 17.3));
+			if (rnd.x < density_threshold) {
+				continue;
+			}
+			vec2 star_local = nb + mix(vec2(0.18), vec2(0.82), rnd.yz);
+			float d = length(frac_p - star_local);
+			float radius = mix(0.024, 0.062, pow(fract(rnd.y * 19.7), 2.0));
+			float core = smoothstep(radius, radius * 0.12, d);
+			float halo = exp(-d * d / max(radius * radius * 5.2, 0.0001)) * 0.22;
+			float twinkle = 0.84 + 0.16 * sin(TIME * twinkle_speed + rnd.z * 51.3);
+			float temp = fract(rnd.z * 13.7);
+			vec3 tint = mix(vec3(0.74, 0.84, 1.0), vec3(1.0, 0.94, 0.80), temp);
+			float mag = pow(fract(rnd.x * 29.3), 2.6);
+			acc += tint * (core + halo) * (0.35 + 1.45 * mag) * twinkle;
+		}
+	}
+	return acc * brightness;
 }
 
 float angular_dist_to_segment(vec3 p, vec3 a, vec3 b) {
@@ -106,14 +133,15 @@ float angular_dist_to_segment(vec3 p, vec3 a, vec3 b) {
 
 float constellation_star(vec3 dir, vec3 s) {
 	float d = length(dir - normalize(s));
-	float core = smoothstep(0.011, 0.001, d);
-	float glow = smoothstep(0.032, 0.0, d) * 0.42;
+	float core = smoothstep(0.0068, 0.0008, d);
+	float glow = exp(-d * d / 0.00012) * 0.34;
 	return core + glow;
 }
 
+// Whisper-thin gossamer silver constellation lines (subtle & mythic, never harsh neon beams)
 float constellation_edge(vec3 dir, vec3 a, vec3 b) {
 	float d = angular_dist_to_segment(dir, normalize(a), normalize(b));
-	return smoothstep(0.0052, 0.0009, d) * 0.58;
+	return smoothstep(0.0022, 0.0004, d) * mix(0.14, 0.34, u_stargaze_focus);
 }
 
 vec3 eval_constellations(vec3 cel_dir, float intensity) {
@@ -190,7 +218,7 @@ vec3 eval_constellations(vec3 cel_dir, float intensity) {
 		acc += constellation_edge(cel_dir, s0, s1) + constellation_edge(cel_dir, s1, s2) + constellation_edge(cel_dir, s2, s3) + constellation_edge(cel_dir, s3, s0);
 	}
 
-	vec3 silver_blue = mix(vec3(0.76, 0.86, 1.0), vec3(0.95, 0.98, 1.0), u_stargaze_focus);
+	vec3 silver_blue = mix(vec3(0.72, 0.82, 0.98), vec3(0.92, 0.96, 1.0), u_stargaze_focus);
 	return silver_blue * acc * intensity;
 }
 
@@ -200,83 +228,81 @@ void sky() {
 	float night = compute_night_factor(u_time_of_day);
 	float twilight = smoothstep(0.05, 0.95, 1.0 - abs(night * 2.0 - 1.0));
 
-	// Base sky gradients (deep obsidian-indigo night, slate twilight, bleak ash day)
-	vec3 night_zenith = vec3(0.012, 0.020, 0.042);
-	vec3 night_horizon = vec3(0.048, 0.068, 0.112);
+	// Deep atmospheric northern midnight sky (dark obsidian-indigo zenith)
+	vec3 night_zenith = vec3(0.004, 0.007, 0.018);
+	vec3 night_horizon = vec3(0.016, 0.025, 0.044);
 
-	vec3 day_zenith = vec3(0.24, 0.28, 0.33);
-	vec3 day_horizon = vec3(0.42, 0.46, 0.50);
+	vec3 day_zenith = vec3(0.20, 0.24, 0.29);
+	vec3 day_horizon = vec3(0.36, 0.40, 0.45);
 
-	vec3 twilight_zenith = vec3(0.10, 0.12, 0.20);
-	vec3 twilight_horizon = mix(vec3(0.27, 0.26, 0.34), vec3(0.56, 0.36, 0.22), u_horizon_warmth);
+	vec3 twilight_zenith = vec3(0.05, 0.07, 0.13);
+	vec3 twilight_horizon = mix(vec3(0.17, 0.18, 0.25), vec3(0.48, 0.30, 0.18), u_horizon_warmth);
 
 	vec3 zenith = mix(day_zenith, night_zenith, night);
 	vec3 horizon = mix(day_horizon, night_horizon, night);
 	zenith = mix(zenith, twilight_zenith, twilight * 0.72);
-	horizon = mix(horizon, twilight_horizon, twilight * 0.82);
+	horizon = mix(horizon, twilight_horizon, twilight * 0.80);
 
-	float h_curve = pow(1.0 - clamp(up, 0.0, 1.0), 3.1);
+	float h_curve = pow(1.0 - clamp(up, 0.0, 1.0), 3.4);
 	vec3 col = mix(zenith, horizon, h_curve);
 
-	// Subdued sun disc & veiled northern glow during day/twilight
+	// Subdued veiled northern sun during day/twilight
 	float sun_angle = (u_time_of_day - 0.25) * 2.0 * PI_VAL;
 	vec3 sun_dir = normalize(vec3(cos(sun_angle) * 0.65, sin(sun_angle), -0.45));
 	float sun_dot = max(dot(dir, sun_dir), 0.0);
 	float day_mask = 1.0 - night;
-	float veiled_sun = smoothstep(0.9965, 0.9994, sun_dot) * day_mask * 1.15;
-	float sun_halo = pow(sun_dot, 22.0) * day_mask * 0.28;
-	vec3 sun_col = mix(vec3(0.84, 0.86, 0.88), vec3(0.98, 0.72, 0.42), u_horizon_warmth * twilight);
+	float veiled_sun = smoothstep(0.9965, 0.9994, sun_dot) * day_mask * 1.0;
+	float sun_halo = pow(sun_dot, 22.0) * day_mask * 0.24;
+	vec3 sun_col = mix(vec3(0.82, 0.85, 0.88), vec3(0.98, 0.70, 0.40), u_horizon_warmth * twilight);
 	col += sun_col * (veiled_sun + sun_halo);
 
-	// Extra horizon dawn warmth exclusively when Region 7 enables u_horizon_warmth
+	// Extra horizon dawn warmth exclusively for Region 7
 	if (u_horizon_warmth > 0.001) {
 		float east_glow = pow(max(dot(dir, normalize(vec3(0.7, 0.08, -0.7))), 0.0), 4.0);
 		float band = smoothstep(0.32, 0.0, abs(up - 0.04));
-		col += vec3(0.68, 0.38, 0.16) * east_glow * band * u_horizon_warmth * 0.55;
+		col += vec3(0.62, 0.34, 0.14) * east_glow * band * u_horizon_warmth * 0.50;
 	}
 
-	// Celestial sphere: Milky Way + 3-octave starfield + 7 unlockable constellations
+	// Celestial sphere: subtle dusty Milky Way + crisp pinpoint stars + delicate constellations
 	if (up > -0.05) {
 		vec3 pole_axis = normalize(vec3(0.28, 0.88, -0.38));
 		vec3 cel_dir = normalize(rotate_axis(dir, pole_axis, u_star_rotation));
-		float horizon_fade = smoothstep(-0.02, 0.14, up);
-		float stargaze_boost = mix(1.0, 2.0, u_stargaze_focus);
-		float star_visibility = clamp(night * 1.15 + twilight * 0.48 + u_stargaze_focus * 0.30 * night, 0.0, 1.65) * horizon_fade;
+		float horizon_fade = smoothstep(-0.02, 0.16, up);
+		float star_visibility = clamp(night * 1.0 + twilight * 0.32 + u_stargaze_focus * 0.18 * night, 0.0, 1.25) * horizon_fade;
 
-		// Tilted Milky Way band with dark dust rift
+		// Subtle tilted Milky Way galactic dust band (never washes out stars)
 		vec3 mw_normal = normalize(vec3(0.62, 0.36, 0.70));
 		float mw_dist = abs(dot(cel_dir, mw_normal));
-		float mw_band = exp(-mw_dist * mw_dist * 14.0);
-		float mw_noise = fbm3d(cel_dir * 6.5);
-		float mw_rift = smoothstep(0.42, 0.72, fbm3d(cel_dir * 11.0 + vec3(4.1, -2.3, 1.5)));
-		vec3 mw_col = mix(vec3(0.14, 0.20, 0.34), vec3(0.38, 0.48, 0.68), mw_noise);
-		float mw_intensity = mw_band * (0.45 + 0.95 * mw_noise) * (1.0 - mw_rift * 0.48) * stargaze_boost;
-		col += mw_col * mw_intensity * star_visibility * 1.75;
+		float mw_band = exp(-mw_dist * mw_dist * 16.0);
+		float mw_noise = fbm3d(cel_dir * 7.2);
+		float mw_rift = smoothstep(0.40, 0.72, fbm3d(cel_dir * 12.5 + vec3(4.1, -2.3, 1.5)));
+		vec3 mw_col = mix(vec3(0.05, 0.08, 0.15), vec3(0.16, 0.22, 0.34), mw_noise);
+		float mw_intensity = mw_band * (0.35 + 0.75 * mw_noise) * (1.0 - mw_rift * 0.55) * mix(0.42, 0.76, u_stargaze_focus);
+		col += mw_col * mw_intensity * star_visibility;
 
-		// Multi-layer starfield (sized cleanly for 1080p/1440p visibility + subtle AgX bloom)
-		float star_gain = star_visibility * mix(1.0, 1.55, u_stargaze_focus);
-		col += star_layer(cel_dir, 26.0, 0.88, 3.0 * star_gain, 1.5);
-		col += star_layer(cel_dir, 52.0, 0.84, 2.1 * star_gain, 2.2);
-		col += star_layer(cel_dir, 84.0, 0.80, 1.35 * (1.0 + mw_band * 1.8) * star_gain, 3.0);
+		// 3 pinpoint cubemap star octaves (zero square/triangle clipping!)
+		float star_gain = star_visibility * mix(1.0, 1.38, u_stargaze_focus);
+		col += star_layer(cel_dir, 18.0, 0.86, 1.45 * star_gain, 1.2, 0.0);
+		col += star_layer(cel_dir, 42.0, 0.82, 0.95 * star_gain, 1.9, 1.7);
+		col += star_layer(cel_dir, 84.0, 0.78, 0.55 * (1.0 + mw_band * 1.4) * star_gain, 2.5, 3.1);
 
-		// Unlockable constellations
-		float c_vis = mix(0.85, 1.95, u_stargaze_focus) * clamp(night + twilight * 0.45, 0.0, 1.0) * horizon_fade;
+		// Unlockable mythic constellations
+		float c_vis = mix(0.75, 1.45, u_stargaze_focus) * clamp(night + twilight * 0.35, 0.0, 1.0) * horizon_fade;
 		col += eval_constellations(cel_dir, c_vis);
 	}
 
-	// Subtle drifting low-horizon clouds blending smoothly into fog tint
+	// Subtle drifting low-horizon clouds
 	if (up > 0.005) {
 		vec2 cloud_uv = dir.xz / (up + 0.18) * 1.35 + vec2(TIME * 0.004, TIME * 0.002);
 		float c_noise = fbm3d(vec3(cloud_uv, TIME * 0.006));
-		float c_mask = smoothstep(0.46, 0.80, c_noise) * smoothstep(0.0, 0.09, up) * smoothstep(0.50, 0.14, up);
-		float cloud_alpha = c_mask * mix(0.42, 0.22, night) * mix(1.0, 0.45, u_stargaze_focus);
-		vec3 cloud_col = mix(u_fog_tint * 1.05, vec3(0.06, 0.08, 0.12), night * 0.8);
+		float c_mask = smoothstep(0.50, 0.82, c_noise) * smoothstep(0.0, 0.09, up) * smoothstep(0.42, 0.14, up);
+		float cloud_alpha = c_mask * mix(0.36, 0.16, night) * mix(1.0, 0.40, u_stargaze_focus);
+		vec3 cloud_col = mix(u_fog_tint * 0.85, vec3(0.025, 0.032, 0.052), night * 0.85);
 		col = mix(col, cloud_col, cloud_alpha);
 	}
 
-	// Blend horizon seam and lower hemisphere cleanly into fog tint
-	float ground_blend = smoothstep(0.03, -0.06, up);
-	vec3 ground_col = mix(u_fog_tint * 0.52, vec3(0.015, 0.020, 0.030), night * 0.85);
+	float ground_blend = smoothstep(0.02, -0.06, up);
+	vec3 ground_col = mix(u_fog_tint * 0.45, vec3(0.008, 0.011, 0.018), night * 0.9);
 	col = mix(col, ground_col, ground_blend);
 
 	COLOR = max(col, vec3(0.0));

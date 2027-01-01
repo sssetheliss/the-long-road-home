@@ -60,6 +60,11 @@ func _test_raven_guide() -> void:
 	_assert_true(landed_flag[0], "perched signal emitted on landing")
 	_assert_true(raven.position.distance_to(perches[1]) < 0.05, "Raven arrives at perch 1")
 
+	# Final perch onward flight (must never stall stationary)
+	raven.set_perch_points([Vector3(0, 2, 0)])
+	_assert_true(raven.check_traveler_proximity(Vector3(0, 1, 2)), "Final perch still flies onward on approach")
+	_assert_eq(raven.state, RavenGuide.State.FLYING, "Raven enters FLYING past final perch")
+
 	raven.start_circling(Vector3(10, 0, -60), 14.0, 11.0)
 	_assert_eq(raven.state, RavenGuide.State.CIRCLING, "Raven enters CIRCLING state")
 	var start_pos: Vector3 = raven.position

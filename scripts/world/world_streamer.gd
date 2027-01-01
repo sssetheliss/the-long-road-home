@@ -214,7 +214,7 @@ func _check_region_transition(traveler_pos: Vector3) -> void:
 	var exit_m: Marker3D = cur.get_exit_seam()
 	if exit_m != null and active_region_index + 1 < _region_paths.size():
 		var exit_world: Vector3 = cur.transform.origin + exit_m.position
-		if traveler_pos.distance_to(exit_world) < 12.0 or traveler_pos.z < exit_world.z - 2.0:
+		if traveler_pos.distance_to(exit_world) < 28.0 or traveler_pos.z < exit_world.z + 22.0:
 			stream_around(active_region_index + 1)
 			return
 	var entry_m: Marker3D = cur.get_entry_seam()

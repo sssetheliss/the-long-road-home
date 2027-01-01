@@ -16,6 +16,8 @@ All PBR textures are **1K CC0 / Public Domain** scanned sets from [Poly Haven](h
 | `dark_wooden_planks` | [Poly Haven](https://polyhaven.com/a/dark_wooden_planks) | Poly Haven Contributors | CC0 | Silent Hamlet cottages, causeway planks & waymarkers |
 | `mossy_cobblestone` | [Poly Haven](https://polyhaven.com/a/mossy_cobblestone) | Poly Haven Contributors | CC0 | Frosted ancient cobblestone road (Regions 3 & 4) |
 | `wool_boucle` | [Poly Haven](https://polyhaven.com/a/wool_boucle) | Poly Haven Contributors | CC0 | Traveler hooded dark-wool cloak PBR |
+| `assets_cc0/meshes/*.obj` | Original procedural (`tools/generate_models.py`) | Balint Beke / Antigravity | MIT / CC0 | Cloaked traveler, dead pine, granite boulder, perch post, raven, U 240-inspired runestone |
+| `assets_cc0/textures/runestone_u240/*.png` | Original procedural (`tools/generate_models.py`) | Balint Beke / Antigravity | MIT / CC0 | Carved granite runestone inspired by Uppland U 240 (Lingsberg) |
 
 ## Audio Stems & Foley
 All audio in `audio/` is **100% original procedural DSP synthesis** generated reproducibly by [`tools/generate_audio.py`](tools/generate_audio.py) (zero copyrighted samples or melodies).

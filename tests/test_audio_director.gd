@@ -80,6 +80,7 @@ func _test_volume_and_stargaze_math() -> void:
 
 	var mix_off: Dictionary = AudioDirectorScript.compute_stargaze_mix(0.0)
 	var mix_on: Dictionary = AudioDirectorScript.compute_stargaze_mix(1.0)
+	_assert_true(float(mix_off["wind_duck_db"]) <= -8.0, "Default wind mix is softened (<= -8.0 dB)")
 	_assert_true(float(mix_on["wind_duck_db"]) < float(mix_off["wind_duck_db"]), "Stargaze ducks wind")
 	_assert_true(float(mix_on["shimmer_db"]) > float(mix_off["shimmer_db"]), "Stargaze boosts shimmer")
 

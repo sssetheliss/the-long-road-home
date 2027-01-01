@@ -14,8 +14,8 @@ const MAX_CONSTELLATION_MASK: int = 127
 
 const DEFAULT_SETTINGS: Dictionary = {
 	"master_vol": 0.85,
-	"music_vol": 0.75,
-	"ambience_vol": 0.85,
+	"music_vol": 0.78,
+	"ambience_vol": 0.55,
 	"mouse_sensitivity": 0.5,
 	"subtitles_enabled": true,
 	"gamma_brightness": 1.0,

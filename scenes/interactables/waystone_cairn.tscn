@@ -1,27 +1,34 @@
 [gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/interactables/waystone_cairn.gd" id="1_cairn"]
+[ext_resource type="ArrayMesh" path="res://assets_cc0/meshes/runestone_u240.obj" id="2_rune_mesh"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/runestone_u240/albedo.png" id="3_albedo"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/runestone_u240/normal.png" id="4_normal"]
+[ext_resource type="Texture2D" path="res://assets_cc0/textures/runestone_u240/emission_mask.png" id="5_emiss"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_cairn"]
-radius = 3.2
+radius = 4.2
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
-albedo_color = Color(0.24, 0.25, 0.27, 1)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_runestone"]
+albedo_texture = ExtResource("3_albedo")
+normal_enabled = true
+normal_scale = 1.4
+normal_texture = ExtResource("4_normal")
 roughness = 0.88
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rune"]
-albedo_color = Color(0.45, 0.52, 0.62, 1)
-roughness = 0.45
 emission_enabled = true
-emission = Color(0.35, 0.45, 0.62, 1)
-emission_energy_multiplier = 0.25
+emission = Color(0.72, 0.82, 0.96, 1)
+emission_energy_multiplier = 0.08
+emission_texture = ExtResource("5_emiss")
 
-[sub_resource type="BoxMesh" id="BoxMesh_base"]
-size = Vector3(1.1, 0.48, 0.9)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_plinth"]
+albedo_color = Color(0.18, 0.18, 0.17, 1)
+roughness = 0.94
 
-[sub_resource type="TorusMesh" id="TorusMesh_rune"]
-inner_radius = 0.42
-outer_radius = 0.48
+[sub_resource type="CylinderMesh" id="CylinderMesh_plinth"]
+top_radius = 0.88
+bottom_radius = 1.05
+height = 0.34
+radial_segments = 10
 
 [node name="WaystoneCairn" type="Area3D" groups=["interactable"]]
 collision_layer = 1
@@ -29,25 +36,15 @@ collision_mask = 1
 script = ExtResource("1_cairn")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
 shape = SubResource("SphereShape3D_cairn")
 
-[node name="StoneBase" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0)
-material_override = SubResource("StandardMaterial3D_stone")
-mesh = SubResource("BoxMesh_base")
+[node name="StonePlinth" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 0.68, 0, 0.02, 0)
+material_override = SubResource("StandardMaterial3D_plinth")
+mesh = SubResource("CylinderMesh_plinth")
 
-[node name="StoneMid" type="MeshInstance3D" parent="."]
-transform = Transform3D(0.72, 0, 0.14, 0, 1.45, 0, -0.14, 0, 0.72, 0, 0.82, 0)
-material_override = SubResource("StandardMaterial3D_stone")
-mesh = SubResource("BoxMesh_base")
-
-[node name="StoneTop" type="MeshInstance3D" parent="."]
-transform = Transform3D(0.42, 0, -0.1, 0, 1.15, 0, 0.1, 0, 0.42, 0, 1.44, 0)
-material_override = SubResource("StandardMaterial3D_stone")
-mesh = SubResource("BoxMesh_base")
-
-[node name="RuneRing" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 0)
-material_override = SubResource("StandardMaterial3D_rune")
-mesh = SubResource("TorusMesh_rune")
+[node name="RunestoneMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+material_override = SubResource("StandardMaterial3D_runestone")
+mesh = ExtResource("2_rune_mesh")

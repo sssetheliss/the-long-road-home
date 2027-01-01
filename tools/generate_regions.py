@@ -250,9 +250,10 @@ def write_region_scene(r: dict) -> None:
     lines.append("")
 
     cairn_p = sample_point(pts, 0.65)
-    cairn_pos = (cairn_p[0] + 3.1, cairn_p[1], cairn_p[2])
+    # Offset cleanly onto the right verge (+4.6m) so the runestone never clips the 2.6m road edge
+    cairn_pos = (cairn_p[0] + 4.6, cairn_p[1], cairn_p[2])
     lines.append('[node name="WaystoneCairn" parent="." instance=ExtResource("2_cairn")]')
-    lines.append(f"position = {fmt_vec(cairn_pos)}")
+    lines.append(f"transform = Transform3D(-0.88, 0, 0.47, 0, 1, 0, -0.47, 0, -0.88, {cairn_pos[0]:.3f}, {cairn_pos[1]:.3f}, {cairn_pos[2]:.3f})")
     lines.append(f'cairn_id = "cairn_{cid:02d}"')
     lines.append(f"constellation_id = {cid}")
     lines.append("")
@@ -262,9 +263,9 @@ def write_region_scene(r: dict) -> None:
     for p_i in range(6):
         frac = 0.08 + p_i * 0.165
         pp = sample_point(pts, frac)
-        side = 2.8 if p_i % 2 == 0 else -2.8
+        side = 3.8 if p_i % 2 == 0 else -3.8
         lines.append(f'[node name="Perch_{p_i}" type="Marker3D" parent="Perches"]')
-        lines.append(f"position = {fmt_vec((pp[0] + side, pp[1] + 2.5, pp[2]))}")
+        lines.append(f"position = {fmt_vec((pp[0] + side, pp[1] + 2.05, pp[2]))}")
         lines.append("")
 
     if cfg["vista"] is not None:

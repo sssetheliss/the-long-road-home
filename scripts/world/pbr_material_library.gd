@@ -52,23 +52,23 @@ static func get_road_material(kind: String) -> Material:
 	var sm: ShaderMaterial = ShaderMaterial.new()
 	sm.shader = load(ROAD_SHADER_PATH) as Shader
 	var asset_id: String = "brown_mud_rocks_01"
-	var tint: Color = Color(0.55, 0.52, 0.49)
+	var tint: Color = Color(0.32, 0.31, 0.29)
 	var uv_scale: float = 1.6
-	var frost: float = 0.42
-	var wet: float = 0.36
+	var frost: float = 0.32
+	var wet: float = 0.32
 	match kind:
 		"cobble_road":
 			asset_id = "mossy_cobblestone"
-			tint = Color(0.62, 0.64, 0.68)
+			tint = Color(0.40, 0.42, 0.46)
 			uv_scale = 2.0
-			frost = 0.58
-			wet = 0.30
+			frost = 0.48
+			wet = 0.28
 		"causeway_wood":
 			asset_id = "dark_wooden_planks"
-			tint = Color(0.56, 0.50, 0.44)
+			tint = Color(0.42, 0.37, 0.32)
 			uv_scale = 1.8
-			frost = 0.28
-			wet = 0.48
+			frost = 0.22
+			wet = 0.45
 
 	var alb: Texture2D = _load_tex(asset_id, "albedo")
 	var nor: Texture2D = _load_tex(asset_id, "normal")

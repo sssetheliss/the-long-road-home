@@ -1,10 +1,13 @@
 class_name RegionBuilder
 extends RefCounted
 
-const SAMPLE_STEP_M: float = 8.0
+const SAMPLE_STEP_M: float = 6.0
 const ROAD_HALF_WIDTH: float = 2.6
-const SHOULDER_WIDTH: float = 6.5
-const VALLEY_HALF_WIDTH: float = 24.0
+const LATERAL_OFFSETS: Array[float] = [2.5, 5.2, 11.5, 22.0, 38.0, 62.0]
+
+const DEAD_PINE_PATH: String = "res://assets_cc0/meshes/dead_pine.obj"
+const BOULDER_PATH: String = "res://assets_cc0/meshes/boulder_granite.obj"
+const PERCH_POST_PATH: String = "res://assets_cc0/meshes/raven_perch_post.obj"
 
 
 static func build_region_geometry(region: RegionRoot) -> Node3D:
@@ -23,7 +26,8 @@ static func build_region_geometry(region: RegionRoot) -> Node3D:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 1000 + region.region_index * 97
 
-	_build_road_and_banks(region, path.curve, root, rng)
+	_build_road_and_banks(region, path.curve, root)
+	_build_perch_posts(region, root)
 	_build_biome_dressing(region, path.curve, root, rng)
 	return root
 
@@ -41,7 +45,27 @@ static func _sample_frame(curve: Curve3D, dist: float, total_len: float) -> Dict
 	return {"pos": p, "fwd": tangent, "right": right}
 
 
-static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node3D, rng: RandomNumberGenerator) -> void:
+# Continuous deterministic world-space rolling valley height function.
+# Because it depends purely on (world_x, world_z, lateral_dist, side), adjacent regions
+# share identical seam elevations with ZERO sky slits or sawtooth jumps.
+static func _world_bank_height(world_x: float, world_z: float, lat_dist: float, side: float, is_ridge: bool) -> float:
+	var t: float = clampf((lat_dist - 2.5) / 59.5, 0.0, 1.0)
+	if is_ridge and side > 0.0:
+		# Dramatic cliff dropoff on right side of High Ridge
+		return -pow(t, 1.4) * 14.0 + 0.6 * sin(world_z * 0.032 + world_x * 0.021)
+	var macro_wave: float = (
+		sin(world_z * 0.017 + side * 0.9) * 2.4
+		+ cos(world_x * 0.024 - world_z * 0.011) * 1.8
+		+ sin(world_z * 0.043 + world_x * 0.031) * 0.75
+	)
+	var ridge_boost: float = 1.65 if is_ridge else 1.0
+	var base_rise: float = pow(t, 1.32) * (12.5 * ridge_boost)
+	# Keep road verge gently flat near runestones & perch posts (lat_dist <= 5.5)
+	var verge_blend: float = smoothstep(2.5, 11.5, lat_dist)
+	return maxf(base_rise + macro_wave * verge_blend, -0.35 if not is_ridge else -14.0)
+
+
+static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node3D) -> void:
 	var total_len: float = curve.get_baked_length()
 	var sample_count: int = maxi(int(ceil(total_len / SAMPLE_STEP_M)), 2)
 
@@ -52,13 +76,12 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 
 	var is_causeway: bool = region.biome_type == "causeway"
 	var is_ridge: bool = region.biome_type == "ridge"
+	var world_origin: Vector3 = region.transform.origin
 
 	var prev_road_l: Vector3 = Vector3.ZERO
 	var prev_road_r: Vector3 = Vector3.ZERO
-	var prev_bank_l0: Vector3 = Vector3.ZERO
-	var prev_bank_l1: Vector3 = Vector3.ZERO
-	var prev_bank_r0: Vector3 = Vector3.ZERO
-	var prev_bank_r1: Vector3 = Vector3.ZERO
+	var prev_left_ring: Array[Vector3] = []
+	var prev_right_ring: Array[Vector3] = []
 	var prev_v: float = 0.0
 
 	for i in range(sample_count + 1):
@@ -76,25 +99,67 @@ static func _build_road_and_banks(region: RegionRoot, curve: Curve3D, root: Node
 		var road_l: Vector3 = pos - right * ROAD_HALF_WIDTH
 		var road_r: Vector3 = pos + right * ROAD_HALF_WIDTH
 
-		var left_inner: Vector3 = road_l + Vector3(0.0, -0.18 if is_causeway else 0.0, 0.0)
-		var right_inner: Vector3 = road_r + Vector3(0.0, -0.18 if is_causeway else 0.0, 0.0)
-		var left_h: float = -1.6 if is_causeway else (4.2 + rng.randf_range(-0.6, 1.4) if not is_ridge else 7.5 + rng.randf_range(0.0, 2.2))
-		var right_h: float = -1.6 if is_causeway else (4.2 + rng.randf_range(-0.6, 1.4) if not is_ridge else -3.8)
-		var bank_l1: Vector3 = pos - right * VALLEY_HALF_WIDTH + Vector3(0.0, left_h, 0.0)
-		var bank_r1: Vector3 = pos + right * VALLEY_HALF_WIDTH + Vector3(0.0, right_h, 0.0)
+		var left_ring: Array[Vector3] = []
+		var right_ring: Array[Vector3] = []
+		if not is_causeway:
+			for lat in LATERAL_OFFSETS:
+				var lp: Vector3 = pos - right * lat
+				var h_l: float = _world_bank_height(world_origin.x + lp.x, world_origin.z + lp.z, lat, -1.0, is_ridge)
+				if lat <= 2.6:
+					h_l = -0.02
+				left_ring.append(Vector3(lp.x, pos.y + h_l, lp.z))
+
+				var rp: Vector3 = pos + right * lat
+				var h_r: float = _world_bank_height(world_origin.x + rp.x, world_origin.z + rp.z, lat, 1.0, is_ridge)
+				if lat <= 2.6:
+					h_r = -0.02
+				right_ring.append(Vector3(rp.x, pos.y + h_r, rp.z))
 
 		if i > 0:
-			_add_quad(road_st, prev_road_l, prev_road_r, road_r, road_l, Vector2(0, prev_v), Vector2(1, prev_v), Vector2(1, v_coord), Vector2(0, v_coord))
+			_add_quad(
+				road_st,
+				prev_road_l,
+				prev_road_r,
+				road_r,
+				road_l,
+				Vector2(0.0, prev_v),
+				Vector2(1.0, prev_v),
+				Vector2(1.0, v_coord),
+				Vector2(0.0, v_coord)
+			)
 			if not is_causeway:
-				_add_quad(bank_st, prev_bank_l1, prev_bank_l0, left_inner, bank_l1, Vector2(0, prev_v), Vector2(1, prev_v), Vector2(1, v_coord), Vector2(0, v_coord))
-				_add_quad(bank_st, prev_bank_r0, prev_bank_r1, bank_r1, right_inner, Vector2(0, prev_v), Vector2(1, prev_v), Vector2(1, v_coord), Vector2(0, v_coord))
+				for k in range(LATERAL_OFFSETS.size() - 1):
+					var u0: float = LATERAL_OFFSETS[k] * 0.14
+					var u1: float = LATERAL_OFFSETS[k + 1] * 0.14
+					# Left side: outer is k+1, inner is k (CW from above)
+					_add_quad(
+						bank_st,
+						prev_left_ring[k + 1],
+						prev_left_ring[k],
+						left_ring[k],
+						left_ring[k + 1],
+						Vector2(u1, prev_v),
+						Vector2(u0, prev_v),
+						Vector2(u0, v_coord),
+						Vector2(u1, v_coord)
+					)
+					# Right side: inner is k, outer is k+1 (CW from above)
+					_add_quad(
+						bank_st,
+						prev_right_ring[k],
+						prev_right_ring[k + 1],
+						right_ring[k + 1],
+						right_ring[k],
+						Vector2(u0, prev_v),
+						Vector2(u1, prev_v),
+						Vector2(u1, v_coord),
+						Vector2(u0, v_coord)
+					)
 
 		prev_road_l = road_l
 		prev_road_r = road_r
-		prev_bank_l0 = left_inner
-		prev_bank_l1 = bank_l1
-		prev_bank_r0 = right_inner
-		prev_bank_r1 = bank_r1
+		prev_left_ring = left_ring
+		prev_right_ring = right_ring
 		prev_v = v_coord
 
 	road_st.generate_normals()
@@ -166,6 +231,33 @@ static func _add_quad(
 	st.add_vertex(b)
 
 
+static func _build_perch_posts(region: RegionRoot, root: Node3D) -> void:
+	var perches: Node = region.get_node_or_null("Perches")
+	if perches == null:
+		return
+	var post_mesh: Mesh = _load_mesh_or_fallback(PERCH_POST_PATH, _make_box_mesh(Vector3(0.18, 2.6, 0.18)))
+	var wood_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("timber_planks")
+	for child in perches.get_children():
+		if child is Marker3D:
+			var m: Marker3D = child as Marker3D
+			var post: MeshInstance3D = MeshInstance3D.new()
+			post.name = "PerchPost_%s" % m.name
+			post.mesh = post_mesh
+			post.material_override = wood_mat
+			# Place post top right under the raven's feet (marker y is +2.05 above verge)
+			post.position = Vector3(m.position.x, m.position.y - 2.05, m.position.z)
+			post.rotation.y = float(m.get_index()) * 1.15
+			root.add_child(post)
+
+
+static func _load_mesh_or_fallback(path: String, fallback: Mesh) -> Mesh:
+	if ResourceLoader.exists(path):
+		var res: Resource = load(path)
+		if res is Mesh:
+			return res as Mesh
+	return fallback
+
+
 static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node3D, rng: RandomNumberGenerator) -> void:
 	var total_len: float = curve.get_baked_length()
 	var rock_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("granite")
@@ -173,32 +265,38 @@ static func _build_biome_dressing(region: RegionRoot, curve: Curve3D, root: Node
 	var wood_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("timber_planks")
 	var roof_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("roof_slate")
 
-	# Common weathered boulders lining the road shoulders
-	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 42, 3.8, 13.5, rng, _make_rock_mesh(), rock_mat, Vector3(0.6, 0.5, 0.6), Vector3(2.4, 1.9, 2.4))
+	var boulder_mesh: Mesh = _load_mesh_or_fallback(BOULDER_PATH, _make_box_mesh(Vector3(1.2, 0.9, 1.1)))
+	var pine_mesh: Mesh = _load_mesh_or_fallback(DEAD_PINE_PATH, _make_trunk_mesh(11.0, 0.24))
+
+	# Organic faceted granite boulders along the road shoulders
+	_scatter_multimesh(root, "ShoulderBoulders", curve, total_len, 48, 4.4, 15.5, rng, boulder_mesh, rock_mat, Vector3(0.55, 0.5, 0.55), Vector3(1.9, 1.6, 1.9), region)
 
 	match region.biome_type:
 		"barrow":
-			var start_fr: Dictionary = _sample_frame(curve, 12.0, total_len)
+			var start_fr: Dictionary = _sample_frame(curve, 14.0, total_len)
 			_add_stone_lintel(root, start_fr["pos"], start_fr["fwd"], rock_mat)
+			# Distant sparse dead pines framing the horizon silhouette
+			_scatter_multimesh(root, "DistantBarrowPines", curve, total_len, 38, 12.0, 32.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.75, 0.8), Vector3(1.3, 1.4, 1.3), region)
 		"pines":
-			_scatter_multimesh(root, "DeadPines", curve, total_len, 160, 4.4, 21.0, rng, _make_trunk_mesh(11.0, 0.24), bark_mat, Vector3(0.75, 0.7, 0.75), Vector3(1.5, 1.65, 1.5))
-			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.2, 3.7, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1))
+			_scatter_multimesh(root, "DeadPines", curve, total_len, 190, 4.8, 28.0, rng, pine_mesh, bark_mat, Vector3(0.75, 0.72, 0.75), Vector3(1.45, 1.55, 1.45), region)
+			_scatter_multimesh(root, "Waymarkers", curve, total_len, 18, 3.4, 3.9, rng, _make_box_mesh(Vector3(0.18, 1.9, 0.18)), wood_mat, Vector3(1, 1, 1), Vector3(1, 1.25, 1), region)
 			_add_puddles(root, curve, total_len, 6, rng)
 		"stones":
-			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 5.2, 18.0, rng, _make_box_mesh(Vector3(1.3, 6.2, 0.85)), rock_mat, Vector3(0.7, 0.75, 0.7), Vector3(1.5, 1.8, 1.4))
+			_scatter_multimesh(root, "StandingMonoliths", curve, total_len, 58, 5.5, 22.0, rng, _make_box_mesh(Vector3(1.3, 6.2, 0.85)), rock_mat, Vector3(0.7, 0.75, 0.7), Vector3(1.5, 1.8, 1.4), region)
 			_add_stone_circle(root, curve, total_len * 0.65, rock_mat)
 		"hamlet":
 			_build_hamlet_cottages(root, curve, total_len, rng, wood_mat, roof_mat)
 			_add_puddles(root, curve, total_len, 4, rng)
 		"causeway":
-			_build_mire_water_and_silhouettes(root, curve, total_len, rng, wood_mat)
+			_build_mire_water_and_silhouettes(root, curve, total_len, rng, wood_mat, region)
 		"ridge":
-			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 5.5, 19.0, rng, _make_box_mesh(Vector3(2.2, 8.5, 2.0)), rock_mat, Vector3(0.8, 0.6, 0.8), Vector3(2.1, 2.2, 2.1))
+			_scatter_multimesh(root, "RidgeSpires", curve, total_len, 64, 6.0, 22.0, rng, _make_box_mesh(Vector3(2.2, 8.5, 2.0)), rock_mat, Vector3(0.8, 0.6, 0.8), Vector3(2.1, 2.2, 2.1), region)
 			var mid_fr: Dictionary = _sample_frame(curve, total_len * 0.45, total_len)
 			_add_stone_lintel(root, mid_fr["pos"], mid_fr["fwd"], rock_mat)
 		"threshold":
 			var end_fr: Dictionary = _sample_frame(curve, total_len - 2.0, total_len)
 			_build_threshold_cottage(root, end_fr["pos"], end_fr["fwd"], wood_mat, roof_mat)
+			_scatter_multimesh(root, "ThresholdPines", curve, total_len, 45, 7.5, 24.0, rng, pine_mesh, bark_mat, Vector3(0.8, 0.78, 0.8), Vector3(1.35, 1.45, 1.35), region)
 
 
 static func _scatter_multimesh(
@@ -213,14 +311,19 @@ static func _scatter_multimesh(
 	mesh: Mesh,
 	mat: Material,
 	min_scale: Vector3,
-	max_scale: Vector3
+	max_scale: Vector3,
+	region: RegionRoot
 ) -> void:
+	var is_causeway: bool = region.biome_type == "causeway"
+	var is_ridge: bool = region.biome_type == "ridge"
+	var world_origin: Vector3 = region.transform.origin
+
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = count
 	for i in range(count):
-		var d: float = rng.randf_range(8.0, maxf(total_len - 8.0, 9.0))
+		var d: float = rng.randf_range(10.0, maxf(total_len - 10.0, 11.0))
 		var fr: Dictionary = _sample_frame(curve, d, total_len)
 		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
 		var off: float = rng.randf_range(min_off, max_off)
@@ -228,23 +331,16 @@ static func _scatter_multimesh(
 		var sx: float = rng.randf_range(min_scale.x, max_scale.x)
 		var sy: float = rng.randf_range(min_scale.y, max_scale.y)
 		var sz: float = rng.randf_range(min_scale.z, max_scale.z)
-		var basis: Basis = Basis().rotated(Vector3.UP, rng.randf_range(0.0, TAU)).rotated(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)).scaled(Vector3(sx, sy, sz))
-		var y_base: float = p.y + (0.0 if off < 4.0 else rng.randf_range(0.0, 0.8))
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, y_base, p.z)))
+		var basis: Basis = Basis().rotated(Vector3.UP, rng.randf_range(0.0, TAU)).rotated(Vector3.RIGHT, rng.randf_range(-0.07, 0.07)).scaled(Vector3(sx, sy, sz))
+		var ground_y: float = p.y
+		if not is_causeway:
+			ground_y += _world_bank_height(world_origin.x + p.x, world_origin.z + p.z, off, side, is_ridge) - 0.15
+		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, ground_y, p.z)))
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	root.add_child(mmi)
-
-
-static func _make_rock_mesh() -> Mesh:
-	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.75
-	sm.height = 1.25
-	sm.radial_segments = 8
-	sm.rings = 5
-	return sm
 
 
 static func _make_trunk_mesh(height: float, radius: float) -> Mesh:
@@ -270,12 +366,12 @@ static func _add_stone_lintel(root: Node3D, pos: Vector3, fwd: Vector3, mat: Mat
 	for sx in [-3.1, 3.1]:
 		var pillar: MeshInstance3D = MeshInstance3D.new()
 		pillar.mesh = _make_box_mesh(Vector3(1.1, 5.2, 1.1))
-		pillar.position = Vector3(sx, 2.6, 0.0)
+		pillar.position = Vector3(sx, 2.5, 0.0)
 		pillar.material_override = mat
 		arch.add_child(pillar)
 	var cap: MeshInstance3D = MeshInstance3D.new()
 	cap.mesh = _make_box_mesh(Vector3(7.6, 1.0, 1.3))
-	cap.position = Vector3(0.0, 5.4, 0.0)
+	cap.position = Vector3(0.0, 5.3, 0.0)
 	cap.material_override = mat
 	arch.add_child(cap)
 	root.add_child(arch)
@@ -339,8 +435,7 @@ static func _build_hamlet_cottages(root: Node3D, curve: Curve3D, total_len: floa
 		root.add_child(cottage)
 
 
-static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, wood_mat: Material) -> void:
-	# Vast black mirror water plane reflecting the entire starry sky beneath the Bone Causeway
+static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, total_len: float, rng: RandomNumberGenerator, wood_mat: Material, region: RegionRoot) -> void:
 	var mid_fr: Dictionary = _sample_frame(curve, total_len * 0.5, total_len)
 	var water: MeshInstance3D = MeshInstance3D.new()
 	water.name = "MireMirrorWater"
@@ -351,12 +446,11 @@ static func _build_mire_water_and_silhouettes(root: Node3D, curve: Curve3D, tota
 	water.material_override = PbrMaterialLibrary.get_water_material()
 	root.add_child(water)
 
-	# Causeway wooden railing posts
-	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1))
+	_scatter_multimesh(root, "CausewayPosts", curve, total_len, 140, 2.75, 2.95, rng, _make_box_mesh(Vector3(0.22, 1.5, 0.22)), wood_mat, Vector3(1, 0.8, 1), Vector3(1, 1.15, 1), region)
 
-	# Silent hooded silhouettes standing motionless off the path in the reeds
 	var ghost_mat: StandardMaterial3D = PbrMaterialLibrary.get_surface_material("ghost_silhouette")
-	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, _make_trunk_mesh(1.9, 0.36), ghost_mat, Vector3(1, 1, 1), Vector3(1.1, 1.15, 1.1))
+	var ghost_mesh: Mesh = _load_mesh_or_fallback("res://assets_cc0/meshes/traveler_cloaked.obj", _make_trunk_mesh(1.9, 0.36))
+	_scatter_multimesh(root, "SilentSilhouettes", curve, total_len, 14, 7.5, 18.0, rng, ghost_mesh, ghost_mat, Vector3(1.0, 1.0, 1.0), Vector3(1.12, 1.18, 1.12), region)
 
 
 static func _build_threshold_cottage(root: Node3D, pos: Vector3, fwd: Vector3, wood_mat: Material, roof_mat: Material) -> void:

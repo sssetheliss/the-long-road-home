@@ -82,6 +82,9 @@ func _test_all_seven_regions() -> void:
 		_assert_true(cairn != null, "Has WaystoneCairn: %s" % ids[i])
 		if cairn != null:
 			_assert_eq(cairn.constellation_id, i + 1, "Cairn constellation_id matches for %s" % ids[i])
+			var closest_road_pt: Vector3 = r.get_road_path().curve.get_closest_point(cairn.position)
+			var road_offset: float = Vector2(cairn.position.x - closest_road_pt.x, cairn.position.z - closest_road_pt.z).length()
+			_assert_true(road_offset >= 4.0, "Runestone %s must clear 2.6m road edge (>=4.0m, got %.2fm)" % [ids[i], road_offset])
 		_assert_true(r.get_perch_world_positions().size() >= 5, "Has >= 5 Raven perches: %s" % ids[i])
 
 		if i == 3:

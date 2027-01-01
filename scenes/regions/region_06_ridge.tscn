@@ -33,29 +33,29 @@ position = Vector3(0.000, 0.000, -0.000)
 position = Vector3(0.000, 28.000, -1135.958)
 
 [node name="WaystoneCairn" parent="." instance=ExtResource("2_cairn")]
-position = Vector3(-31.368, 13.887, -738.373)
+transform = Transform3D(-0.88, 0, 0.47, 0, 1, 0, -0.47, 0, -0.88, -29.868, 13.887, -738.373)
 cairn_id = "cairn_06"
 constellation_id = 6
 
 [node name="Perches" type="Node3D" parent="."]
 
 [node name="Perch_0" type="Marker3D" parent="Perches"]
-position = Vector3(9.113, 5.482, -90.877)
+position = Vector3(10.113, 5.032, -90.877)
 
 [node name="Perch_1" type="Marker3D" parent="Perches"]
-position = Vector3(24.091, 13.491, -278.310)
+position = Vector3(23.091, 13.041, -278.310)
 
 [node name="Perch_2" type="Marker3D" parent="Perches"]
-position = Vector3(-0.431, 17.020, -465.743)
+position = Vector3(0.569, 16.570, -465.743)
 
 [node name="Perch_3" type="Marker3D" parent="Perches"]
-position = Vector3(-42.371, 15.983, -653.176)
+position = Vector3(-43.371, 15.533, -653.176)
 
 [node name="Perch_4" type="Marker3D" parent="Perches"]
-position = Vector3(-11.111, 18.859, -840.609)
+position = Vector3(-10.111, 18.409, -840.609)
 
 [node name="Perch_5" type="Marker3D" parent="Perches"]
-position = Vector3(5.972, 26.831, -1028.042)
+position = Vector3(4.972, 26.381, -1028.042)
 
 [node name="VistaZone" parent="." instance=ExtResource("3_vista")]
 position = Vector3(-15.669, 16.407, -511.181)

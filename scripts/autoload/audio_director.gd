@@ -118,7 +118,7 @@ static func linear_volume_to_db(linear: float) -> float:
 static func compute_stargaze_mix(focus: float) -> Dictionary:
 	var f: float = clampf(focus, 0.0, 1.0)
 	return {
-		"wind_duck_db": lerpf(0.0, -4.5, f),
+		"wind_duck_db": lerpf(-10.0, -15.5, f),
 		"shimmer_db": lerpf(-48.0, -9.0, f),
 	}
 
@@ -131,8 +131,8 @@ static func resolve_footstep_paths(surface_type: String) -> Array:
 
 func sync_volumes_from_settings(settings: Dictionary) -> void:
 	_set_bus_linear("Master", float(settings.get("master_vol", 0.85)))
-	_set_bus_linear("Music", float(settings.get("music_vol", 0.75)))
-	_set_bus_linear("Ambience", float(settings.get("ambience_vol", 0.85)))
+	_set_bus_linear("Music", float(settings.get("music_vol", 0.78)))
+	_set_bus_linear("Ambience", float(settings.get("ambience_vol", 0.55)))
 	_set_bus_linear("SFX", float(settings.get("master_vol", 0.85)))
 
 

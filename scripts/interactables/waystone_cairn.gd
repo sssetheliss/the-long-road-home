@@ -12,14 +12,14 @@ var _rune_mesh: MeshInstance3D = null
 
 
 func _init() -> void:
-	prompt_label = "Awaken Waystone"
+	prompt_label = "Awaken Runestone"
 	one_shot = true
 	cooldown_seconds = 1.0
 
 
 func _ready() -> void:
 	super._ready()
-	_rune_mesh = get_node_or_null("RuneRing") as MeshInstance3D
+	_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
 
 
 func tick_stargaze_proximity(focus: float, delta: float, traveler: Node = null, game_state_override: Node = null) -> bool:
@@ -64,12 +64,12 @@ func _perform_awaken(_traveler: Node, game_state_override: Node) -> void:
 			gs.save_to_path()
 
 	if _rune_mesh == null:
-		_rune_mesh = get_node_or_null("RuneRing") as MeshInstance3D
+		_rune_mesh = get_node_or_null("RunestoneMesh") as MeshInstance3D
 	if _rune_mesh != null and _rune_mesh.material_override is StandardMaterial3D:
 		var mat: StandardMaterial3D = _rune_mesh.material_override as StandardMaterial3D
 		mat.emission_enabled = true
 		mat.emission = Color(0.76, 0.86, 1.0)
-		mat.emission_energy_multiplier = 1.6
+		mat.emission_energy_multiplier = 1.15
 
 	if is_inside_tree():
 		if not poetic_text.is_empty():

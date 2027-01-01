@@ -60,11 +60,13 @@ func set_perch_points(points: Array[Vector3]) -> void:
 func advance_to_next_perch() -> bool:
 	if state == State.FLYING:
 		return false
-	if current_perch_index + 1 >= perch_points.size():
-		return false
 	_flight_from = position
-	current_perch_index += 1
-	_flight_to = perch_points[current_perch_index]
+	if current_perch_index + 1 < perch_points.size():
+		current_perch_index += 1
+		_flight_to = perch_points[current_perch_index]
+	else:
+		# Graceful onward flight past the final perch so raven never stalls stationary before next region
+		_flight_to = position + Vector3(0.0, 5.5, -34.0)
 	var dist: float = _flight_from.distance_to(_flight_to)
 	_flight_duration = maxf(dist / maxf(flight_speed, 0.5), 0.35)
 	_flight_t = 0.0
@@ -141,13 +143,14 @@ func _animate_wings(dt: float, amplitude: float) -> void:
 	_flap_phase += dt * wing_flap_speed
 	var flap: float = sin(_flap_phase) * amplitude
 	if _left_wing != null:
-		_left_wing.rotation.z = flap
+		_left_wing.rotation = Vector3(0.0, 0.0, flap)
 	if _right_wing != null:
-		_right_wing.rotation.z = -flap
+		_right_wing.rotation = Vector3(0.0, 0.0, -flap)
 
 
 func _reset_wings() -> void:
+	# Fold wings neatly tucked along the body when perched (no mid-air V pose)
 	if _left_wing != null:
-		_left_wing.rotation.z = -0.85
+		_left_wing.rotation = Vector3(-0.22, -1.25, 0.42)
 	if _right_wing != null:
-		_right_wing.rotation.z = 0.85
+		_right_wing.rotation = Vector3(-0.22, 1.25, -0.42)
